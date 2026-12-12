@@ -1,0 +1,33 @@
+name: Release
+
+# Pushing a tag like v1.0.0 (matching `version` in gradle.properties) waits for the Build
+# workflow on that commit to pass, then makes a GitHub release with its 8 jars and uploads
+# each one to Modrinth. The steps live in WBMJunior-Minecraft/mod-workflows, shared by every mod.
+# See RELEASING.md.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: [".github/workflows/release.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: WBMJunior-Minecraft/mod-workflows/.github/workflows/modrinth-release.yml@main
+    permissions:
+      contents: write
+      actions: read
+    with:
+      mod_id: creativediscovery
+      mod_name: Creative Discovery
+      modrinth_project: creative-discovery
+      expected_jars: 8
+      fabric_depends: fabric-api
+      neoforge_depends: ""
+      release_footer: "Jars: one per Minecraft version and loader. Fabric needs Fabric API. Put the mod on the server; put it on each player's game too to hide undiscovered items."
+    secrets: inherit
