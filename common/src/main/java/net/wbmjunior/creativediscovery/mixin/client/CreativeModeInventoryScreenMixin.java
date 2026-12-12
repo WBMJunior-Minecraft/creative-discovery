@@ -11,6 +11,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.Collection;
+
 /**
  * Hides undiscovered items from every creative tab and from search. The server refuses them anyway;
  * this only keeps the screen honest.
@@ -28,6 +30,9 @@ public abstract class CreativeModeInventoryScreenMixin implements ClientDiscover
 
     @Shadow
     private void refreshSearchResults() {}
+
+    @Shadow
+    private void refreshCurrentTabContents(Collection<ItemStack> displayList) {}
 
     @Inject(method = "init", at = @At("TAIL"))
     private void creativediscovery$opened(CallbackInfo ci) {
@@ -51,6 +56,15 @@ public abstract class CreativeModeInventoryScreenMixin implements ClientDiscover
 
     @Inject(method = "selectTab", at = @At("TAIL"))
     private void creativediscovery$filterSelected(CreativeModeTab tab, CallbackInfo ci) {
+        creativediscovery$filter();
+    }
+
+    /**
+     * From 26.4 a click on a tab goes through the tab bar to showTab and never calls selectTab,
+     * so the tab's contents are filled there. Older versions have no showTab.
+     */
+    @Inject(method = "showTab", at = @At("TAIL"), require = 0)
+    private void creativediscovery$filterShown(CreativeModeTab tab, CallbackInfo ci) {
         creativediscovery$filter();
     }
 
@@ -82,7 +96,9 @@ public abstract class CreativeModeInventoryScreenMixin implements ClientDiscover
         if (selectedTab == null) return;
         switch (selectedTab.getType()) {
             case SEARCH -> refreshSearchResults();
-            case CATEGORY, HOTBAR -> selectTab(selectedTab);
+            // Refills the tab in place and keeps the scroll; the filter hook above trims it again.
+            case CATEGORY -> refreshCurrentTabContents(selectedTab.getDisplayItems());
+            case HOTBAR -> selectTab(selectedTab);
             default -> {
                 // The inventory tab shows what the player really holds.
             }

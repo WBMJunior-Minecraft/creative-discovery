@@ -9,9 +9,9 @@
         "${mod_coauthor}"
     ],
     "contact": {
-        "homepage": "https://github.com/WBMJunior-Minecraft/CreativeDiscovery",
-        "sources": "https://github.com/WBMJunior-Minecraft/CreativeDiscovery",
-        "issues": "https://github.com/WBMJunior-Minecraft/CreativeDiscovery/issues"
+        "homepage": "https://github.com/WBMJunior-Minecraft/creative-discovery",
+        "sources": "https://github.com/WBMJunior-Minecraft/creative-discovery",
+        "issues": "https://github.com/WBMJunior-Minecraft/creative-discovery/issues"
     },
     "license": "${license}",
     "environment": "*",

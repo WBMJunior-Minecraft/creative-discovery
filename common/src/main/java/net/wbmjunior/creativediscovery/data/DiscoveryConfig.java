@@ -21,13 +21,13 @@ public final class DiscoveryConfig {
      * Creative players take damage, get hungry and are attacked by mobs, as in survival, so they can
      * die. They keep flight and the creative inventory.
      */
-    public boolean creativeTakesDamage = false;
+    public boolean creativeTakesDamage = true;
 
     /**
      * Dying forgets every item the player was carrying, and those items are lost instead of dropped.
      * With shared discoveries this takes the same items off everyone.
      */
-    public boolean forgetCarriedOnDeath = false;
+    public boolean forgetCarriedOnDeath = true;
 
     /** How many random discoveries a player forgets each time they die. 0 turns this off. */
     public int forgetOnDeath = 0;

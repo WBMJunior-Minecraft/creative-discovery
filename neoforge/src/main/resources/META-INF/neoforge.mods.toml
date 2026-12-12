@@ -1,13 +1,13 @@
 modLoader = "javafml"
 loaderVersion = "${neoforge_loader_version_range}"
 license = "${license}"
-issueTrackerURL = "https://github.com/WBMJunior-Minecraft/CreativeDiscovery/issues"
+issueTrackerURL = "https://github.com/WBMJunior-Minecraft/creative-discovery/issues"
 
 [[mods]]
 modId = "${mod_id}"
 version = "${version}"
 displayName = "${mod_name}"
-displayURL = "https://github.com/WBMJunior-Minecraft/CreativeDiscovery"
+displayURL = "https://github.com/WBMJunior-Minecraft/creative-discovery"
 credits = "${credits}"
 authors = "${mod_author}, ${mod_coauthor}"
 description = '''${description}'''

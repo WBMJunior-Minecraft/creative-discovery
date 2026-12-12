@@ -39,8 +39,8 @@ Each world has its own `world/creativediscovery/config.json`, made the first tim
 | `enabled` | `true` | Turns the rules on or off for this world |
 | `announceDiscoveries` | `true` | Shows the message above the hotbar for new finds |
 | `sharedDiscoveries` | `false` | Every player shares one list, for co-op |
-| `creativeTakesDamage` | `false` | Creative players take damage, get hungry and are attacked by mobs, so they can die. Flight and the creative inventory stay |
-| `forgetCarriedOnDeath` | `false` | Dying forgets every item you were carrying, and those items are lost instead of dropped |
+| `creativeTakesDamage` | `true` | Creative players take damage, get hungry and are attacked by mobs, so they can die. Flight and the creative inventory stay |
+| `forgetCarriedOnDeath` | `true` | Dying forgets every item you were carrying, and those items are lost instead of dropped |
 | `forgetOnDeath` | `0` | How many random discoveries you lose when you die (copies you hold go too) |
 | `startingItems` | `[]` | Item ids everyone starts with, like `"minecraft:dirt"` |
 
