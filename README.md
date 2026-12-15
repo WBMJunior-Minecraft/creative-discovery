@@ -91,7 +91,7 @@ LGPL-3.0-only. See [LICENSE.md](LICENSE.md) (the same terms as COPYING.LESSER) a
 Discovery in any modpack, and fork it, as long as changes to Creative Discovery itself stay open
 source under the same license.
 
-By Wesley and Claude.
+By WBMJunior and Claude.
 
 ---
 

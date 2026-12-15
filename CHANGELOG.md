@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Credits WBMJunior as the author, with Claude as co-author, in the mod's details, README and Modrinth description.
+
 ## 1.0.1
 
 - Creative Discovery now only acts on players in creative mode. In 1.0.0, a death in survival or adventure forgot the items the player carried and destroyed them instead of dropping them, and items picked up in survival counted as discovered. Survival and adventure now play as normal.
