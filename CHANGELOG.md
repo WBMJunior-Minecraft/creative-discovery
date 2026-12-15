@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1
+
+- Creative Discovery now only acts on players in creative mode. In 1.0.0, a death in survival or adventure forgot the items the player carried and destroyed them instead of dropping them, and items picked up in survival counted as discovered. Survival and adventure now play as normal.
+
 ## 1.0.0
 
 First release, for Minecraft 26.1 to 26.4 on Fabric and NeoForge.

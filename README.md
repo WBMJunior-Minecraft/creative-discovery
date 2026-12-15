@@ -17,6 +17,7 @@ Minecraft 26.1 to 26.4, on Fabric and NeoForge.
 - **Pick-block is the main way in.** In creative, pick-block on a block gives you that block,
   and pick-block on a mob gives you its spawn egg. Both count right away.
 - A message above the hotbar shows each new find: `Discovered: Oak Log (12 of 1,500)`.
+- **Creative only.** Players in survival or adventure play the normal game: what they pick up isn't counted, and dying drops their items as usual.
 
 ## Commands
 
@@ -47,7 +48,7 @@ Each world has its own `world/creativediscovery/config.json`, made the first tim
 Discoveries are saved in `world/creativediscovery/discoveries.json`.
 
 Starting items are never forgotten. With `sharedDiscoveries` on, anything forgotten is forgotten for
-everyone, and copies other players hold go too.
+everyone, and copies other players hold in creative go too.
 
 ## Challenge settings
 
@@ -79,7 +80,8 @@ The versions are in `versions/`. Jars land in `fabric/build/libs` and `neoforge/
 GitHub Actions builds all four versions on every push and starts a server on each loader. That
 server also runs a play test: a test player joins over an in-memory connection, and the server
 checks damage, hunger, falls, a zombie, a wolf and death with the challenge settings off and on,
-next to a survival player as the baseline. Run it yourself with `CD_SELFTEST=1 ./gradlew
+next to a survival player as the baseline. A second player then dies in survival, to check they keep
+their discoveries and drop their items as usual. Run it yourself with `CD_SELFTEST=1 ./gradlew
 :fabric:runServer -Pmc=26.4` (or `:neoforge:runServer`); the log ends with `CD SELFTEST PASSED`
 or the steps that failed.
 
