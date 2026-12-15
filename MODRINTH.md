@@ -23,6 +23,7 @@ Minecraft 26.1 to 26.4, on Fabric (needs Fabric API) and NeoForge.
 - **With the mod on your game too,** undiscovered items are hidden from every creative tab and from search.
 - **Pick-block is the main way in.** In creative, pick-block on a block gives you that block, and pick-block on a mob gives you its spawn egg. Both count right away.
 - A message above the hotbar shows each new find: `Discovered: Oak Log (12 of 1,500)`.
+- **Creative only.** Players in survival or adventure play the normal game: what they pick up isn't counted, and dying drops their items as usual.
 
 ## Challenge settings (on by default)
 

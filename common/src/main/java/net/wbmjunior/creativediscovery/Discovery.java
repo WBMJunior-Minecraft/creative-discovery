@@ -28,6 +28,9 @@ import java.util.concurrent.ThreadLocalRandom;
  * (in creative, the server hands it over), crafted, smelted, picked up, or took from a chest.
  * Only the creative screen's "give me this item" packet is checked, and it is refused for items
  * the player hasn't discovered.
+ *
+ * Everything here is for creative mode only. A player in survival or adventure plays the game as
+ * vanilla does: what they pick up isn't counted, and dying keeps the normal drops.
  */
 public final class Discovery {
     private Discovery() {}
@@ -54,9 +57,17 @@ public final class Discovery {
         return Math.max(0, BuiltInRegistries.ITEM.keySet().size() - 1);
     }
 
-    /** Counts everything the player now holds as discovered. Cheap enough to run every tick. */
+    /** True for a player the rules apply to: creative mode, in a world with the rules on. */
+    public static boolean applies(ServerPlayer player) {
+        return enabled() && player.isCreative();
+    }
+
+    /**
+     * Counts everything a creative player now holds as discovered. Cheap enough to run every tick.
+     * Items held in survival count once the player switches to creative while still holding them.
+     */
     public static void scan(ServerPlayer player) {
-        if (!enabled() || player.isSpectator()) return;
+        if (!applies(player)) return;
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             discover(player, inventory.getItem(slot));
@@ -114,13 +125,15 @@ public final class Discovery {
     }
 
     /**
-     * Runs as a player dies, before their items drop. Depending on the world's rules it forgets every
+     * Runs as a player dies, before their items drop. Only creative deaths count: a player who dies
+     * in survival or adventure keeps every discovery and drops their items as usual.
+     * Depending on the world's rules it forgets every
      * item they were carrying, then some random discoveries on top. Forgotten items are taken out of
      * the inventory so they don't drop: picking them back up would unlock them again.
      * Starting items are never forgotten.
      */
     public static void onDeath(ServerPlayer player) {
-        if (!enabled() || player.isSpectator()) return;
+        if (!applies(player)) return;
         var config = UnlockStore.config();
         UUID key = key(player);
         Set<String> keep = new HashSet<>(config.startingItems);
@@ -143,7 +156,7 @@ public final class Discovery {
         }
         forgotten.removeAll(keep);
         if (forgotten.isEmpty()) return;
-        forget(server(player), key, forgotten);
+        forget(server(player), key, forgotten, true);
         List<Component> names = new ArrayList<>();
         for (String id : forgotten) {
             if (names.size() == MAX_NAMES_LISTED) break;
@@ -154,7 +167,9 @@ public final class Discovery {
                 .append(join(names));
         int unnamed = forgotten.size() - names.size();
         if (unnamed > 0) message.append(Component.literal(" and " + unnamed + " more").withStyle(ChatFormatting.GRAY));
-        for (ServerPlayer affected : playersUsing(server(player), key)) affected.sendSystemMessage(message);
+        for (ServerPlayer affected : playersUsing(server(player), key)) {
+            if (affected.isCreative()) affected.sendSystemMessage(message);
+        }
     }
 
     private static final int MAX_NAMES_LISTED = 10;
@@ -164,10 +179,18 @@ public final class Discovery {
      * or the next inventory check would count them as found again.
      */
     public static void forget(MinecraftServer server, UUID key, Collection<String> itemIds) {
+        forget(server, key, itemIds, false);
+    }
+
+    /**
+     * With creativeOnly, copies are only taken from players in creative mode, so a creative death
+     * in a shared world never empties a survival teammate's inventory.
+     */
+    private static void forget(MinecraftServer server, UUID key, Collection<String> itemIds, boolean creativeOnly) {
         Set<String> ids = new HashSet<>(itemIds);
         for (String id : ids) UnlockStore.remove(key, id);
         for (ServerPlayer player : playersUsing(server, key)) {
-            removeFromInventory(player, ids);
+            if (!creativeOnly || player.isCreative()) removeFromInventory(player, ids);
             sync(player);
         }
     }

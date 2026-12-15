@@ -43,6 +43,8 @@ final class PlayTest {
     private static final String OAK = "minecraft:oak_log";
     private static final String DIAMOND = "minecraft:diamond";
     private static final String EMERALD = "minecraft:emerald";
+    private static final String GOLD = "minecraft:gold_ingot";
+    private static final String BED = "minecraft:red_bed";
 
     private record Step(String name, Runnable start, BooleanSupplier done, int maxTicks) {}
 
@@ -53,6 +55,9 @@ final class PlayTest {
     private final BlockPos floor;
     private DiscoveryConfig savedConfig;
     private ServerPlayer player;
+    /** A second test player who stays in survival, to check the mod leaves survival alone. */
+    private ServerPlayer survivor;
+    private UUID survivorKey;
     private Mob mob;
     private UUID key;
     private float survivalFallDamage;
@@ -76,6 +81,7 @@ final class PlayTest {
     void tick() {
         if (finished) return;
         if (player != null && !player.isRemoved()) player.doTick();
+        if (survivor != null && !survivor.isRemoved()) survivor.doTick();
         try {
             if (index >= 0) {
                 Step step = steps.get(index);
@@ -135,6 +141,7 @@ final class PlayTest {
         try {
             removeMob();
             if (player != null) server.getPlayerList().remove(player);
+            if (survivor != null) server.getPlayerList().remove(survivor);
         } catch (Throwable t) {
             CreativeDiscovery.LOG.warn("Play test clean-up", t);
         }
@@ -283,6 +290,36 @@ final class PlayTest {
                 () -> UnlockStore.has(key, DIRT) && UnlockStore.has(key, EMERALD));
         step("forgotten items don't drop, starting items do", () -> {},
                 () -> dropped(DIRT) && !dropped(OAK) && !dropped(DIAMOND), 5);
+
+        // Survival: the mod stays out of the way, with every death rule turned up.
+        step("survival: a second player joins in survival", () -> {
+            clearDrops();
+            UnlockStore.config().forgetCarriedOnDeath = true;
+            UnlockStore.config().forgetOnDeath = 5;
+            survivor = joinTestPlayer();
+            survivorKey = Discovery.key(survivor);
+            survivor.setGameMode(GameType.SURVIVAL);
+            survivor.teleportTo(level, floor.getX() + 0.5, floor.getY(), floor.getZ() + 0.5, java.util.Set.of(), 0, 0, false);
+        }, () -> !survivor.isCreative() && survivor.connection.hasClientLoaded(), 400);
+        step("survival: holding items doesn't discover them", () -> {
+            survivor.getInventory().setItem(0, stack(GOLD));
+            survivor.getInventory().setItem(1, stack(BED));
+        }, () -> ticksInStep >= 5 && !UnlockStore.has(survivorKey, GOLD) && !UnlockStore.has(survivorKey, BED), 6);
+        check("survival: an item found in creative earlier", () -> {
+            UnlockStore.add(survivorKey, EMERALD);
+            survivor.getInventory().setItem(2, stack(EMERALD));
+        }, () -> UnlockStore.has(survivorKey, EMERALD));
+        check("survival: ordinary damage kills a survival player", () -> {
+            survivor.hurtServer(level, level.damageSources().generic(), 1000);
+        }, () -> survivor.isDeadOrDying());
+        check("survival: death forgets nothing", () -> {}, () -> UnlockStore.has(survivorKey, EMERALD));
+        step("survival: every carried item drops", () -> {},
+                () -> dropped(GOLD) && dropped(BED) && dropped(EMERALD), 5);
+    }
+
+    /** Takes away the items the creative death dropped, so the survival checks see only their own. */
+    private void clearDrops() {
+        for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, new AABB(floor).inflate(8))) item.discard();
     }
 
     /**
