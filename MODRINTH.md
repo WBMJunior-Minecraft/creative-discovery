@@ -62,7 +62,7 @@ Each world has its own `world/creativediscovery/config.json`, made the first tim
 
 ## License
 
-LGPL-3.0-only. Use it in any modpack, and fork it, as long as changes to Creative Discovery itself stay open source under the same license. By Wesley and Claude.
+LGPL-3.0-only. Use it in any modpack, and fork it, as long as changes to Creative Discovery itself stay open source under the same license. By WBMJunior and Claude.
 
 ---
 
