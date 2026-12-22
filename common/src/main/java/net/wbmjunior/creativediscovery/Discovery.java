@@ -8,6 +8,13 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.inventory.AbstractCraftingMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.wbmjunior.creativediscovery.data.UnlockStore;
 import net.wbmjunior.creativediscovery.network.DiscoveriesPayload;
 import net.wbmjunior.creativediscovery.network.Network;
@@ -50,6 +57,21 @@ public final class Discovery {
 
     public static String id(ItemStack stack) {
         return id(stack.getItem());
+    }
+
+    /** True if the id names an item that exists now. Ids from a removed mod stay saved but don't count. */
+    public static boolean exists(String id) {
+        net.minecraft.resources.Identifier parsed = net.minecraft.resources.Identifier.tryParse(id);
+        return parsed != null && BuiltInRegistries.ITEM.containsKey(parsed);
+    }
+
+    /** How many of a list's discoveries are items that exist now. */
+    public static int foundCount(UUID key) {
+        int count = 0;
+        for (String id : UnlockStore.view(key)) {
+            if (exists(id)) count++;
+        }
+        return count;
     }
 
     /** How many items exist, so messages can say "12 of 1,500". Air isn't an item you can find. */
@@ -95,14 +117,67 @@ public final class Discovery {
         // also arrives as this packet, and the item must not be refused just because the
         // tick scan hasn't seen it yet.
         scan(player);
-        return UnlockStore.has(key(player), id(stack));
+        return undiscovered(key(player), stack) == null;
+    }
+
+    /** Items inside items (a bundle in a shulker box in a bundle) deeper than this are refused. */
+    private static final int MAX_DEPTH = 8;
+
+    /**
+     * The first item in the stack the player hasn't discovered, or null if they know it all.
+     * Bundles, shulker boxes and other containers, and loaded crossbows, are checked inside too:
+     * a saved hotbar or a modified game can send a discovered bundle full of undiscovered items.
+     */
+    public static ItemStack undiscovered(UUID key, ItemStack stack) {
+        return undiscovered(key, stack, 0);
+    }
+
+    private static ItemStack undiscovered(UUID key, ItemStack stack, int depth) {
+        if (stack.isEmpty()) return null;
+        if (!UnlockStore.has(key, id(stack))) return stack;
+        List<ItemStack> inside = contents(stack);
+        if (inside.isEmpty()) return null;
+        if (depth >= MAX_DEPTH) return stack;
+        for (ItemStack inner : inside) {
+            ItemStack missing = undiscovered(key, inner, depth + 1);
+            if (missing != null) return missing;
+        }
+        return null;
+    }
+
+    /** Adds an item and everything inside it (a bundle's or shulker box's items) to a set of ids. */
+    private static void addWithContents(Set<String> ids, ItemStack stack, int depth) {
+        if (stack.isEmpty()) return;
+        ids.add(id(stack));
+        if (depth >= MAX_DEPTH) return;
+        for (ItemStack inner : contents(stack)) addWithContents(ids, inner, depth + 1);
+    }
+
+    /** What an item carries inside it: a container's, a bundle's or a loaded crossbow's items. */
+    private static List<ItemStack> contents(ItemStack stack) {
+        List<ItemStack> out = new ArrayList<>();
+        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
+        if (container != null) {
+            for (ItemStackTemplate template : container.nonEmptyItems()) out.add(template.create());
+        }
+        BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null) {
+            for (ItemStackTemplate template : bundle.items()) out.add(template.create());
+        }
+        ChargedProjectiles charged = stack.get(DataComponents.CHARGED_PROJECTILES);
+        if (charged != null) {
+            for (ItemStackTemplate template : charged.items()) out.add(template.create());
+        }
+        return out;
     }
 
     /** Tells the player once in a while that an item is still undiscovered, without spamming. */
     public static void refuse(ServerPlayer player, ItemStack stack) {
+        ItemStack missing = undiscovered(key(player), stack);
+        if (missing == null) missing = stack;
         player.sendSystemMessage(Component.literal("Not discovered yet: ")
                 .withStyle(ChatFormatting.RED)
-                .append(stack.getHoverName().copy().withStyle(ChatFormatting.WHITE)), true);
+                .append(missing.getHoverName().copy().withStyle(ChatFormatting.WHITE)), true);
         // The player's game already shows the item in the slot; send the real inventory back.
         player.inventoryMenu.sendAllDataToRemote();
         player.containerMenu.sendAllDataToRemote();
@@ -110,7 +185,7 @@ public final class Discovery {
 
     private static void announce(ServerPlayer player, ItemStack stack) {
         if (!UnlockStore.config().announceDiscoveries) return;
-        int found = UnlockStore.count(key(player));
+        int found = foundCount(key(player));
         Component message = Component.literal("Discovered: ").withStyle(ChatFormatting.GOLD)
                 .append(stack.getHoverName().copy().withStyle(ChatFormatting.WHITE))
                 .append(Component.literal(String.format(Locale.ROOT, "  (%,d of %,d)", found, totalItems()))
@@ -141,16 +216,18 @@ public final class Discovery {
         if (config.forgetCarriedOnDeath) {
             Inventory inventory = player.getInventory();
             for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-                ItemStack stack = inventory.getItem(slot);
-                if (!stack.isEmpty()) forgotten.add(id(stack));
+                addWithContents(forgotten, inventory.getItem(slot), 0);
             }
-            ItemStack carried = player.containerMenu.getCarried();
-            if (!carried.isEmpty()) forgotten.add(id(carried));
+            addWithContents(forgotten, player.containerMenu.getCarried(), 0);
+            // The game hands crafting grid items back after death, so they count as carried.
+            for (Slot slot : craftingGrids(player)) addWithContents(forgotten, slot.getItem(), 0);
         }
         if (config.forgetOnDeath > 0) {
             List<String> rest = new ArrayList<>(UnlockStore.view(key));
             rest.removeAll(forgotten);
             rest.removeAll(keep);
+            // Ids from a removed mod aren't worth forgetting: the player can't hold them anyway.
+            rest.removeIf(id -> !exists(id));
             Collections.shuffle(rest, ThreadLocalRandom.current());
             forgotten.addAll(rest.subList(0, Math.min(config.forgetOnDeath, rest.size())));
         }
@@ -215,8 +292,20 @@ public final class Discovery {
         }
         ItemStack carried = player.containerMenu.getCarried();
         if (!carried.isEmpty() && ids.contains(id(carried))) player.containerMenu.setCarried(ItemStack.EMPTY);
+        for (Slot slot : craftingGrids(player)) {
+            if (slot.hasItem() && ids.contains(id(slot.getItem()))) slot.set(ItemStack.EMPTY);
+        }
         player.inventoryMenu.sendAllDataToRemote();
         player.containerMenu.sendAllDataToRemote();
+    }
+
+    /** The 2x2 grid in the inventory, and a crafting table's grid if one is open. */
+    private static List<Slot> craftingGrids(ServerPlayer player) {
+        List<Slot> slots = new ArrayList<>(player.inventoryMenu.getInputGridSlots());
+        if (player.containerMenu != player.inventoryMenu && player.containerMenu instanceof AbstractCraftingMenu crafting) {
+            slots.addAll(crafting.getInputGridSlots());
+        }
+        return slots;
     }
 
     /** Online players whose discoveries are stored under this key. */
@@ -249,7 +338,32 @@ public final class Discovery {
         Network network = Network.Holder.instance;
         if (!network.canReceive(player)) return;
         List<String> ids = enabled() ? new ArrayList<>(UnlockStore.view(key(player))) : List.of();
-        network.send(player, new DiscoveriesPayload(enabled(), true, ids));
+        for (DiscoveriesPayload payload : fullList(enabled(), ids)) network.send(player, payload);
+    }
+
+    /**
+     * Fabric API drops the connection for a mod packet over 1 MiB, which a big modpack's full list can
+     * pass (about 32,000 ids). So the full list goes out in parts well under that: the first replaces
+     * what the player's game has, the rest add to it.
+     */
+    static final int MAX_PAYLOAD_BYTES = 256 * 1024;
+
+    public static List<DiscoveriesPayload> fullList(boolean enabled, List<String> ids) {
+        List<DiscoveriesPayload> out = new ArrayList<>();
+        List<String> part = new ArrayList<>();
+        int bytes = 16;
+        for (String id : ids) {
+            int size = 3 + id.length() * 3; // length prefix plus the most UTF-8 can take
+            if (!part.isEmpty() && bytes + size > MAX_PAYLOAD_BYTES) {
+                out.add(new DiscoveriesPayload(enabled, out.isEmpty(), part));
+                part = new ArrayList<>();
+                bytes = 16;
+            }
+            part.add(id);
+            bytes += size;
+        }
+        if (!part.isEmpty() || out.isEmpty()) out.add(new DiscoveriesPayload(enabled, out.isEmpty(), part));
+        return out;
     }
 
     /** Sends the full list to everyone whose list just changed. */

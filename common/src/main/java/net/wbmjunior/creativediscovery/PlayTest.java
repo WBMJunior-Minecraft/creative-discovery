@@ -18,6 +18,12 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemStackTemplate;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
+import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -45,6 +51,15 @@ final class PlayTest {
     private static final String EMERALD = "minecraft:emerald";
     private static final String GOLD = "minecraft:gold_ingot";
     private static final String BED = "minecraft:red_bed";
+    private static final String NETHERITE = "minecraft:netherite_ingot";
+    private static final String BUNDLE = "minecraft:bundle";
+    private static final String SHULKER = "minecraft:shulker_box";
+    private static final String CROSSBOW = "minecraft:crossbow";
+    private static final String FIREWORK = "minecraft:firework_rocket";
+    private static final String LAPIS = "minecraft:lapis_lazuli";
+    private static final String AMETHYST = "minecraft:amethyst_shard";
+    /** An item id from a mod that was removed after the player found it. */
+    private static final String REMOVED = "removedmod:widget";
 
     private record Step(String name, Runnable start, BooleanSupplier done, int maxTicks) {}
 
@@ -233,6 +248,43 @@ final class PlayTest {
             spawnMob("minecraft:zombie");
         }, () -> ticksInStep >= 100 && mob.getTarget() == null && player.getHealth() == player.getMaxHealth(), 101);
 
+        // The creative screen: items that hold other items. A saved hotbar from another world can
+        // carry a bundle or shulker box full of items, so what's inside must be discovered too.
+        check("creative screen: a discovered item is allowed", () -> {
+            UnlockStore.add(key, BUNDLE);
+            creativeSlot(stack(BUNDLE));
+        }, () -> player.getInventory().getItem(0).is(item(BUNDLE)));
+        check("creative screen: an undiscovered item is refused", () -> creativeSlot(stack(NETHERITE)),
+                () -> player.getInventory().getItem(0).isEmpty());
+        step("creative screen: a bundle holding an undiscovered item is refused",
+                () -> creativeSlot(holding(BUNDLE, NETHERITE)),
+                () -> ticksInStep >= 3 && player.getInventory().getItem(0).isEmpty()
+                        && !UnlockStore.has(key, NETHERITE), 4);
+        step("creative screen: a shulker box holding an undiscovered item is refused", () -> {
+            UnlockStore.add(key, SHULKER);
+            creativeSlot(holding(SHULKER, NETHERITE));
+        }, () -> ticksInStep >= 3 && player.getInventory().getItem(0).isEmpty()
+                && !UnlockStore.has(key, NETHERITE), 4);
+        step("creative screen: a bundle inside a shulker box is checked too", () -> {
+            ItemStack inner = holding(BUNDLE, NETHERITE);
+            ItemStack outer = stack(SHULKER);
+            outer.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(inner)));
+            creativeSlot(outer);
+        }, () -> ticksInStep >= 3 && player.getInventory().getItem(0).isEmpty()
+                && !UnlockStore.has(key, NETHERITE), 4);
+        step("creative screen: a crossbow loaded with an undiscovered rocket is refused", () -> {
+            UnlockStore.add(key, CROSSBOW);
+            creativeSlot(holding(CROSSBOW, FIREWORK));
+        }, () -> ticksInStep >= 3 && player.getInventory().getItem(0).isEmpty()
+                && !UnlockStore.has(key, FIREWORK), 4);
+        check("creative screen: a bundle holding only discovered items is allowed",
+                () -> creativeSlot(holding(BUNDLE, DIRT)),
+                () -> player.getInventory().getItem(0).is(item(BUNDLE)));
+        check("progress counts only items that still exist", () -> {
+            player.getInventory().setItem(0, ItemStack.EMPTY);
+            UnlockStore.add(key, REMOVED);
+        }, () -> progress() == registeredCount());
+
         // Rule on.
         step("rule on: creative player can be hurt", () -> {
             removeMob();
@@ -279,6 +331,12 @@ final class PlayTest {
             player.getInventory().setItem(0, stack(DIRT));
             player.getInventory().setItem(1, stack(OAK));
             player.getInventory().setItem(2, stack(DIAMOND));
+            // Left in the 2x2 crafting grid, which the game hands back (or drops) after death.
+            UnlockStore.add(key, LAPIS);
+            player.inventoryMenu.getCraftSlots().setItem(0, stack(LAPIS));
+            // Carried inside a bundle.
+            UnlockStore.add(key, AMETHYST);
+            player.getInventory().setItem(3, holding(BUNDLE, AMETHYST));
         }, () -> UnlockStore.has(key, DIRT) && UnlockStore.has(key, OAK) && UnlockStore.has(key, DIAMOND), 5);
         check("an item found but not carried", () -> UnlockStore.add(key, EMERALD), () -> UnlockStore.has(key, EMERALD));
         check("rule on: ordinary damage kills a creative player", () -> {
@@ -286,6 +344,9 @@ final class PlayTest {
         }, () -> player.isDeadOrDying());
         check("death forgets the carried items", () -> {},
                 () -> !UnlockStore.has(key, OAK) && !UnlockStore.has(key, DIAMOND));
+        check("death forgets items left in the crafting grid", () -> {},
+                () -> !UnlockStore.has(key, LAPIS) && player.inventoryMenu.getCraftSlots().isEmpty());
+        check("death forgets items carried inside a bundle", () -> {}, () -> !UnlockStore.has(key, AMETHYST));
         check("death keeps starting items and items not carried", () -> {},
                 () -> UnlockStore.has(key, DIRT) && UnlockStore.has(key, EMERALD));
         step("forgotten items don't drop, starting items do", () -> {},
@@ -427,6 +488,50 @@ final class PlayTest {
         Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
         return !level.getEntitiesOfClass(ItemEntity.class, new AABB(floor).inflate(8),
                 entity -> entity.getItem().is(item)).isEmpty();
+    }
+
+    private static Item item(String id) {
+        return BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+    }
+
+    /** A container item (bundle, shulker box or crossbow) with one item inside. */
+    private static ItemStack holding(String containerId, String insideId) {
+        ItemStack container = stack(containerId);
+        ItemStack inside = stack(insideId);
+        if (container.is(item(BUNDLE))) {
+            container.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(List.of(ItemStackTemplate.fromNonEmptyStack(inside))));
+        } else if (container.is(item(CROSSBOW))) {
+            container.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.ofNonEmpty(List.of(inside)));
+        } else {
+            container.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(inside)));
+        }
+        return container;
+    }
+
+    /** What the creative screen sends when the player puts an item in their first hotbar slot. */
+    private void creativeSlot(ItemStack stack) {
+        player.getInventory().setItem(0, ItemStack.EMPTY);
+        player.connection.handleSetCreativeModeSlot(new ServerboundSetCreativeModeSlotPacket(36, stack));
+    }
+
+    /** What /discovery progress reports for the test player. */
+    private int progress() {
+        try {
+            var dispatcher = new com.mojang.brigadier.CommandDispatcher<net.minecraft.commands.CommandSourceStack>();
+            net.wbmjunior.creativediscovery.command.DiscoveryCommands.register(dispatcher);
+            return dispatcher.execute("discovery", player.createCommandSourceStack().withSuppressedOutput());
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private int registeredCount() {
+        int count = 0;
+        for (String id : UnlockStore.view(key)) {
+            Identifier parsed = Identifier.tryParse(id);
+            if (parsed != null && BuiltInRegistries.ITEM.containsKey(parsed)) count++;
+        }
+        return count;
     }
 
     private static ItemStack stack(String id) {
