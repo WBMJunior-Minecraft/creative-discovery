@@ -30,6 +30,8 @@ public final class ClientTest {
 
     public static void tick(Minecraft mc) {
         if (!ON || mc.player == null || mc.level == null || inWorld > 400) return;
+        // The "chat can't be verified" notice would cover the pictures.
+        mc.getToasts().clear();
         switch (++inWorld) {
             case 60 -> {
                 for (String command : List.of("gamemode creative @s", "clear @s", "discovery reset @s", "time set day",
