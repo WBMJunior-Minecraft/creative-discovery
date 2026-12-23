@@ -6,19 +6,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Difficulty;
-import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
 import net.minecraft.world.item.component.BundleContents;
@@ -31,7 +29,6 @@ import net.minecraft.world.phys.Vec3;
 import net.wbmjunior.creativediscovery.data.DiscoveryConfig;
 import net.wbmjunior.creativediscovery.data.UnlockStore;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -56,10 +53,18 @@ final class PlayTest {
     private static final String SHULKER = "minecraft:shulker_box";
     private static final String CROSSBOW = "minecraft:crossbow";
     private static final String FIREWORK = "minecraft:firework_rocket";
+    private static final String GOLD_BLOCK = "minecraft:gold_block";
+    private static final String LAPIS_BLOCK = "minecraft:lapis_block";
+    private static final String EMERALD_BLOCK = "minecraft:emerald_block";
+    private static final String PIG_EGG = "minecraft:pig_spawn_egg";
+    private static final String COW_EGG = "minecraft:cow_spawn_egg";
     private static final String LAPIS = "minecraft:lapis_lazuli";
     private static final String AMETHYST = "minecraft:amethyst_shard";
     /** An item id from a mod that was removed after the player found it. */
     private static final String REMOVED = "removedmod:widget";
+
+    /** 1.21.1 keeps a player who just joined safe for 60 ticks. */
+    private static final int SPAWN_PROTECTION = 60;
 
     private record Step(String name, Runnable start, BooleanSupplier done, int maxTicks) {}
 
@@ -135,7 +140,6 @@ final class PlayTest {
                 .append(" invulnerable=").append(player.getAbilities().invulnerable)
                 .append(" mayfly=").append(player.getAbilities().mayfly)
                 .append(" flying=").append(player.getAbilities().flying)
-                .append(" clientLoaded=").append(player.connection.hasClientLoaded())
                 .append(" seenAsEnemy=").append(player.canBeSeenAsEnemy());
         if (mob != null) {
             out.append("; mob=").append(BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()))
@@ -145,8 +149,7 @@ final class PlayTest {
                     .append(" difficulty=").append(level.getDifficulty())
                     .append(" alive=").append(mob.isAlive())
                     .append(" ticks=").append(mob.tickCount)
-                    .append(" target=").append(mob.getTargetUnchecked())
-                    .append(" valid target=").append(mob.getTarget());
+                    .append(" target=").append(mob.getTarget());
         }
         return out.toString();
     }
@@ -199,10 +202,10 @@ final class PlayTest {
             player = joinTestPlayer();
             key = Discovery.key(player);
             player.setGameMode(GameType.CREATIVE);
-            player.teleportTo(level, floor.getX() + 0.5, floor.getY(), floor.getZ() + 0.5, java.util.Set.of(), 0, 0, false);
+            player.teleportTo(level, floor.getX() + 0.5, floor.getY(), floor.getZ() + 0.5, java.util.Set.of(), 0, 0);
             player.getAbilities().flying = false;
             player.onUpdateAbilities();
-        }, () -> player.isCreative() && level.isPositionEntityTicking(floor) && player.connection.hasClientLoaded(), 400);
+        }, () -> player.isCreative() && level.isPositionEntityTicking(floor) && ticksInStep > SPAWN_PROTECTION, 2000);
 
         // Survival baseline: what the same fall and mobs do to a survival player.
         step("survival: a 12-block fall hurts", () -> {
@@ -232,7 +235,7 @@ final class PlayTest {
         step("rule off: creative player is invulnerable", () -> {}, () -> player.getAbilities().invulnerable, 5);
         check("rule off: damage does nothing", () -> {
             heal();
-            player.hurtServer(level, level.damageSources().generic(), 5);
+            player.hurt(level.damageSources().generic(), 5);
         }, () -> player.getHealth() == player.getMaxHealth());
         step("rule off: hunger does nothing", () -> {
             feed();
@@ -256,6 +259,42 @@ final class PlayTest {
         }, () -> player.getInventory().getItem(0).is(item(BUNDLE)));
         check("creative screen: an undiscovered item is refused", () -> creativeSlot(stack(NETHERITE)),
                 () -> player.getInventory().getItem(0).isEmpty());
+        // Pick-block: on 1.21.1 it sends the same packet as the creative screen, so the server checks
+        // that the player is looking at something that gives the item.
+        check("pick-block: the block the player looks at is allowed", () -> {
+            removeMob();
+            player.setPos(Vec3.atBottomCenterOf(floor));
+            level.setBlockAndUpdate(floor.offset(0, 1, 2), Blocks.GOLD_BLOCK.defaultBlockState());
+            look(0, 0);
+            creativeSlot(stack(GOLD_BLOCK));
+        }, () -> player.getInventory().getItem(0).is(item(GOLD_BLOCK)));
+        step("pick-block: picking discovers the block", () -> {}, () -> UnlockStore.has(key, GOLD_BLOCK), 3);
+        check("pick-block: a head turned a little since the last tick still counts", () -> {
+            level.setBlockAndUpdate(floor.offset(0, 1, 2), Blocks.LAPIS_BLOCK.defaultBlockState());
+            look(20, 0);
+            creativeSlot(stack(LAPIS_BLOCK));
+        }, () -> player.getInventory().getItem(0).is(item(LAPIS_BLOCK)));
+        check("pick-block: a block behind the player is refused", () -> {
+            level.setBlockAndUpdate(floor.offset(0, 1, 2), Blocks.EMERALD_BLOCK.defaultBlockState());
+            look(180, 0);
+            creativeSlot(stack(EMERALD_BLOCK));
+        }, () -> player.getInventory().getItem(0).isEmpty() && !UnlockStore.has(key, EMERALD_BLOCK));
+        check("pick-block: another item than the block gives is refused", () -> {
+            look(0, 0);
+            creativeSlot(stack(NETHERITE));
+        }, () -> player.getInventory().getItem(0).isEmpty());
+        check("pick-block: a mob gives its spawn egg", () -> {
+            level.setBlockAndUpdate(floor.offset(0, 1, 2), Blocks.AIR.defaultBlockState());
+            spawnMob("minecraft:pig");
+            look(-90, 25);
+            creativeSlot(stack(PIG_EGG));
+        }, () -> player.getInventory().getItem(0).is(item(PIG_EGG)));
+        check("pick-block: another mob's spawn egg is refused", () -> creativeSlot(stack(COW_EGG)),
+                () -> player.getInventory().getItem(0).isEmpty());
+        check("pick-block: done", () -> {
+            removeMob();
+            look(0, 0);
+        }, () -> true);
         step("creative screen: a bundle holding an undiscovered item is refused",
                 () -> creativeSlot(holding(BUNDLE, NETHERITE)),
                 () -> ticksInStep >= 3 && player.getInventory().getItem(0).isEmpty()
@@ -294,7 +333,7 @@ final class PlayTest {
                 () -> player.getAbilities().mayfly && player.getAbilities().instabuild && player.isCreative());
         check("rule on: damage hurts", () -> {
             heal();
-            player.hurtServer(level, level.damageSources().generic(), 5);
+            player.hurt(level.damageSources().generic(), 5);
         }, () -> player.getHealth() == player.getMaxHealth() - 5);
         step("rule on: hunger drains food", () -> {
             feed();
@@ -340,7 +379,7 @@ final class PlayTest {
         }, () -> UnlockStore.has(key, DIRT) && UnlockStore.has(key, OAK) && UnlockStore.has(key, DIAMOND), 5);
         check("an item found but not carried", () -> UnlockStore.add(key, EMERALD), () -> UnlockStore.has(key, EMERALD));
         check("rule on: ordinary damage kills a creative player", () -> {
-                player.hurtServer(level, level.damageSources().generic(), 1000);
+                player.hurt(level.damageSources().generic(), 1000);
         }, () -> player.isDeadOrDying());
         check("death forgets the carried items", () -> {},
                 () -> !UnlockStore.has(key, OAK) && !UnlockStore.has(key, DIAMOND));
@@ -360,8 +399,8 @@ final class PlayTest {
             survivor = joinTestPlayer();
             survivorKey = Discovery.key(survivor);
             survivor.setGameMode(GameType.SURVIVAL);
-            survivor.teleportTo(level, floor.getX() + 0.5, floor.getY(), floor.getZ() + 0.5, java.util.Set.of(), 0, 0, false);
-        }, () -> !survivor.isCreative() && survivor.connection.hasClientLoaded(), 400);
+            survivor.teleportTo(level, floor.getX() + 0.5, floor.getY(), floor.getZ() + 0.5, java.util.Set.of(), 0, 0);
+        }, () -> !survivor.isCreative() && ticksInStep > SPAWN_PROTECTION, 400);
         step("survival: holding items doesn't discover them", () -> {
             survivor.getInventory().setItem(0, stack(GOLD));
             survivor.getInventory().setItem(1, stack(BED));
@@ -371,7 +410,7 @@ final class PlayTest {
             survivor.getInventory().setItem(2, stack(EMERALD));
         }, () -> UnlockStore.has(survivorKey, EMERALD));
         check("survival: ordinary damage kills a survival player", () -> {
-            survivor.hurtServer(level, level.damageSources().generic(), 1000);
+            survivor.hurt(level.damageSources().generic(), 1000);
         }, () -> survivor.isDeadOrDying());
         check("survival: death forgets nothing", () -> {}, () -> UnlockStore.has(survivorKey, EMERALD));
         step("survival: every carried item drops", () -> {},
@@ -414,6 +453,11 @@ final class PlayTest {
         return joined;
     }
 
+    private void look(float yaw, float pitch) {
+        player.setYRot(yaw);
+        player.setXRot(pitch);
+    }
+
     private void heal() {
         player.setHealth(player.getMaxHealth());
         player.hurtTime = 0;
@@ -440,36 +484,20 @@ final class PlayTest {
         }
     }
 
-    /**
-     * The call the server makes for each move the player's game reports. 26.4 renamed it, so it
-     * is looked up by name; test code only.
-     */
+    /** The call the server makes for each move the player's game reports. */
     private void reportMove(double dy, boolean onGround) {
-        try {
-            try {
-                Method move = net.minecraft.world.entity.Entity.class.getMethod(
-                        "updateFallDistanceAndCheckFallDamageForClientControlledEntity", Vec3.class, boolean.class);
-                move.invoke(player, new Vec3(0, dy, 0), onGround);
-            } catch (NoSuchMethodException renamed) {
-                Method move = ServerPlayer.class.getMethod(
-                        "doCheckFallDamage", double.class, double.class, double.class, boolean.class);
-                move.invoke(player, 0.0, dy, 0.0, onGround);
-            }
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException("can't report a move", e);
-        }
+        player.doCheckFallDamage(0.0, dy, 0.0, onGround);
     }
 
     /** Puts a mob three blocks from the player, after taking away the last one. */
     private void spawnMob(String id) {
         removeMob();
-        // Looked up by id: the class holding the entity type constants moves between versions.
-        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(id));
-        if (!(type.create(level, EntitySpawnReason.COMMAND) instanceof Mob created)) {
+        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(id));
+        if (!(type.create(level) instanceof Mob created)) {
             throw new IllegalStateException("could not make " + id);
         }
         mob = created;
-        mob.snapTo(floor.getX() + 3.5, floor.getY(), floor.getZ() + 0.5, 90, 0);
+        mob.moveTo(floor.getX() + 3.5, floor.getY(), floor.getZ() + 0.5, 90, 0);
         mob.setPersistenceRequired();
         level.addFreshEntity(mob);
     }
@@ -481,17 +509,17 @@ final class PlayTest {
 
     /** The player punches the mob once, as a neutral mob's reason to fight back. */
     private void provoke() {
-        mob.hurtServer(level, level.damageSources().playerAttack(player), 1);
+        mob.hurt(level.damageSources().playerAttack(player), 1);
     }
 
     private boolean dropped(String id) {
-        Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+        Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
         return !level.getEntitiesOfClass(ItemEntity.class, new AABB(floor).inflate(8),
                 entity -> entity.getItem().is(item)).isEmpty();
     }
 
     private static Item item(String id) {
-        return BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+        return BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
     }
 
     /** A container item (bundle, shulker box or crossbow) with one item inside. */
@@ -499,9 +527,9 @@ final class PlayTest {
         ItemStack container = stack(containerId);
         ItemStack inside = stack(insideId);
         if (container.is(item(BUNDLE))) {
-            container.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(List.of(ItemStackTemplate.fromNonEmptyStack(inside))));
+            container.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(List.of(inside)));
         } else if (container.is(item(CROSSBOW))) {
-            container.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.ofNonEmpty(List.of(inside)));
+            container.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(List.of(inside)));
         } else {
             container.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(inside)));
         }
@@ -528,14 +556,14 @@ final class PlayTest {
     private int registeredCount() {
         int count = 0;
         for (String id : UnlockStore.view(key)) {
-            Identifier parsed = Identifier.tryParse(id);
+            ResourceLocation parsed = ResourceLocation.tryParse(id);
             if (parsed != null && BuiltInRegistries.ITEM.containsKey(parsed)) count++;
         }
         return count;
     }
 
     private static ItemStack stack(String id) {
-        return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(id)));
+        return new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)));
     }
 
     private static DiscoveryConfig copy(DiscoveryConfig from) {

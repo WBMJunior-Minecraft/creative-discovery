@@ -15,7 +15,7 @@ Creative mode, but the creative inventory starts empty. You fill it by finding t
 
 Pick-block something, craft it, smelt it, pick it up or take it from a chest, and from then on it sits in your creative tabs with unlimited copies. Everything else stays hidden, so "beat the game in creative" or "build this contraption in creative" becomes a real challenge.
 
-Minecraft 26.1 to 26.4, on Fabric (needs Fabric API) and NeoForge.
+Minecraft 1.21.1 and 26.1 to 26.4, on Fabric (needs Fabric API) and NeoForge.
 
 ## How it works
 

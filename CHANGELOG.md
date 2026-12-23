@@ -2,6 +2,9 @@
 
 ## 1.0.2
 
+First release for Minecraft 1.21.1, on Fabric and NeoForge, with every feature of 1.0.2 for 26.x. The notes below and under older versions are from the 26.x releases.
+
+- On 1.21.1 pick-block and the creative screen ask the server for an item in the same way, so the server looks at what's in front of the player to tell a pick from a request for something undiscovered. This works for players without the mod too.
 - Credits WBMJunior as the author, with Claude as co-author, in the mod's details, README and Modrinth description.
 - The creative screen now checks what's inside bundles, shulker boxes and other containers, and loaded crossbows. Before, a saved hotbar from another world could bring in a discovered bundle full of undiscovered items.
 - Dying in creative now also forgets items left in the crafting grid and items inside carried bundles and shulker boxes. Before, those survived the "forget carried items" rule.

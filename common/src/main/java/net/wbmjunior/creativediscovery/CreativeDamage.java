@@ -13,8 +13,9 @@ import net.wbmjunior.creativediscovery.data.UnlockStore;
  * sides read the same flag. Flight and instant building stay.
  *
  * A few game checks look at the game mode instead of the flag. The mixins cover the ones that
- * matter for staying alive: fall damage, the health bar, mobs that drop or ignore a creative target,
- * and neutral mobs that calm down when a creative player angered them.
+ * matter for staying alive: fall damage, the health bar, and mobs that ignore a creative target.
+ * (26.x needs two more mixins: from 26.1 on, mobs also drop a creative target and neutral mobs calm
+ * down at once. 1.21.1 has neither check.)
  */
 public final class CreativeDamage {
     private CreativeDamage() {}

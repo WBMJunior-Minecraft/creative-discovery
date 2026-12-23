@@ -30,7 +30,7 @@ public final class Messages {
         return Component.literal("[" + label + "]").withStyle(style -> style
                 .withColor(color)
                 .withBold(true)
-                .withClickEvent(new ClickEvent.RunCommand(command))
-                .withHoverEvent(new HoverEvent.ShowText(Component.literal(command))));
+                .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, command))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Component.literal(command))));
     }
 }

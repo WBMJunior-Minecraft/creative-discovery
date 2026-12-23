@@ -6,7 +6,8 @@ Pick-block something, craft it, smelt it, pick it up or take it from a chest, an
 in your creative tabs with unlimited copies. Everything else stays hidden, so "beat the game in creative"
 or "build this contraption in creative" becomes a real challenge.
 
-Minecraft 26.1 to 26.4, on Fabric and NeoForge.
+This branch builds Creative Discovery for Minecraft **1.21.1**, on Fabric (with Fabric API) and NeoForge
+21.1.60 or later. The `main` branch builds 26.1 to 26.4, with the same features, settings and saved files.
 
 ## How it works
 
@@ -15,7 +16,10 @@ Minecraft 26.1 to 26.4, on Fabric and NeoForge.
   even for players who join without the mod (they just see the full menu and get refused).
 - **With the mod on your game too,** undiscovered items are hidden from every creative tab and from search.
 - **Pick-block is the main way in.** In creative, pick-block on a block gives you that block,
-  and pick-block on a mob gives you its spawn egg. Both count right away.
+  and pick-block on a mob gives you its spawn egg. Both count right away. On 1.21.1 the player's game makes
+  that item itself and asks for it the same way the creative screen does, so the server checks that a block
+  or mob right in front of the player gives it. If you pick while spinning around quickly, you may have to
+  pick again.
 - A message above the hotbar shows each new find: `Discovered: Oak Log (12 of 1,500)`.
 - **Creative only.** Players in survival or adventure play the normal game: what they pick up isn't counted, and dying drops their items as usual.
 
@@ -68,22 +72,25 @@ found again.
   piglins), iron golems and phantoms treat you as fair game. Mobs that only flee from or watch
   players, like foxes, still behave as they do around a creative player.
 
+- Bundles are still an experiment in 1.21.1. The rules cover them when a world turns them on.
+
 ## Building
 
-Java 25. Build one Minecraft version at a time:
+Java 21:
 
 ```
-./gradlew build -Pmc=26.3
+./gradlew build
 ```
 
-The versions are in `versions/`. Jars land in `fabric/build/libs` and `neoforge/build/libs`.
-GitHub Actions builds all four versions on every push and starts a server on each loader. That
+The version's settings are in `versions/1.21.1.properties`. Jars land in `fabric/build/libs` and `neoforge/build/libs`.
+GitHub Actions builds both on every push and starts a server on each loader. That
 server also runs a play test: a test player joins over an in-memory connection, and the server
 checks damage, hunger, falls, a zombie, a wolf and death with the challenge settings off and on,
 next to a survival player as the baseline. A second player then dies in survival, to check they keep
 their discoveries and drop their items as usual. Run it yourself with `CD_SELFTEST=1 ./gradlew
-:fabric:runServer -Pmc=26.4` (or `:neoforge:runServer`); the log ends with `CD SELFTEST PASSED`
-or the steps that failed.
+:fabric:runServer` (or `:neoforge:runServer`); the log ends with `CD SELFTEST PASSED`
+or the steps that failed. `scripts/client-join-test.sh fabric` (or `neoforge`) then joins a dedicated server
+with a real client, both with the built jar, and plays the creative screen, pick-block, damage and death through.
 
 ## License
 

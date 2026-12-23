@@ -8,11 +8,11 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
-import net.minecraft.commands.arguments.IdentifierArgument;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.wbmjunior.creativediscovery.Discovery;
 import net.wbmjunior.creativediscovery.compat.Suggestions;
@@ -36,7 +36,7 @@ public final class DiscoveryCommands {
     private static final SuggestionProvider<CommandSourceStack> ITEMS = Suggestions.of((source, builder) -> {
         String typed = builder.getRemaining().toLowerCase(Locale.ROOT);
         int shown = 0;
-        for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
+        for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
             String full = id.toString();
             if (full.equals("minecraft:air")) continue;
             if (full.startsWith(typed) || id.getPath().startsWith(typed)) {
@@ -58,12 +58,12 @@ public final class DiscoveryCommands {
                                 .executes(ctx -> progress(ctx, EntityArgument.getPlayer(ctx, "player")))))
                 .then(Commands.literal("unlock").requires(Perms.OP)
                         .then(Commands.argument("player", EntityArgument.player())
-                                .then(Commands.argument("item", IdentifierArgument.id())
+                                .then(Commands.argument("item", ResourceLocationArgument.id())
                                         .suggests(ITEMS)
                                         .executes(DiscoveryCommands::unlock))))
                 .then(Commands.literal("forget").requires(Perms.OP)
                         .then(Commands.argument("player", EntityArgument.player())
-                                .then(Commands.argument("item", IdentifierArgument.id())
+                                .then(Commands.argument("item", ResourceLocationArgument.id())
                                         .suggests(ITEMS)
                                         .executes(DiscoveryCommands::forget))))
                 .then(Commands.literal("unlockall").requires(Perms.OP)
@@ -101,7 +101,7 @@ public final class DiscoveryCommands {
     }
 
     private static String item(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        Identifier id = IdentifierArgument.getId(ctx, "item");
+        ResourceLocation id = ResourceLocationArgument.getId(ctx, "item");
         if (!BuiltInRegistries.ITEM.containsKey(id) || id.toString().equals("minecraft:air")) {
             throw new com.mojang.brigadier.exceptions.SimpleCommandExceptionType(
                     Component.literal("There's no item called " + id)).create();
@@ -142,7 +142,7 @@ public final class DiscoveryCommands {
     private static int unlockAll(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
         ServerPlayer player = EntityArgument.getPlayer(ctx, "player");
         List<String> all = new ArrayList<>();
-        for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
+        for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
             if (!id.toString().equals("minecraft:air")) all.add(id.toString());
         }
         int added = UnlockStore.addAll(Discovery.key(player), all);

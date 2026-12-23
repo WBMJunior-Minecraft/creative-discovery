@@ -26,7 +26,7 @@ include('common')
 include('fabric')
 include('neoforge')
 
-// Pick the Minecraft version to build with -Pmc=<version>, for example ./gradlew build -Pmc=26.2
+// Pick the Minecraft version to build with -Pmc=<version>, for example ./gradlew build -Pmc=1.21.1
 // Each version's dependency versions live in versions/<version>.properties.
 def mc = providers.gradleProperty('mc').getOrElse(providers.gradleProperty('default_mc').get())
 def versionFile = file("versions/${mc}.properties")

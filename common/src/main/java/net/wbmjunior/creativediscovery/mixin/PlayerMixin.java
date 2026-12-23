@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.Mixin;
 @Mixin(Player.class)
 public abstract class PlayerMixin {
     @WrapMethod(method = "causeFallDamage")
-    private boolean creativediscovery$fallDamage(double distance, float multiplier, DamageSource source,
+    private boolean creativediscovery$fallDamage(float distance, float multiplier, DamageSource source,
                                                  Operation<Boolean> original) {
         Player self = (Player) (Object) this;
         Abilities abilities = self.getAbilities();

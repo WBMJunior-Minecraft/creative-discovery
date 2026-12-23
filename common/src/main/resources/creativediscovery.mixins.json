@@ -2,13 +2,11 @@
   "required": true,
   "minVersion": "0.8",
   "package": "net.wbmjunior.creativediscovery.mixin",
-  "compatibilityLevel": "JAVA_25",
+  "compatibilityLevel": "JAVA_21",
   "mixins": [
     "DefendVillageTargetGoalMixin",
     "EntitySelectorMixin",
     "MeleeAttackGoalMixin",
-    "MobMixin",
-    "NeutralMobMixin",
     "PhantomSweepAttackGoalMixin",
     "PlayerMixin",
     "ServerGamePacketListenerImplMixin"

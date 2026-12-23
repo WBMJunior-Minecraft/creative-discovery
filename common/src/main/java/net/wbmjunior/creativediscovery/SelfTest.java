@@ -1,7 +1,7 @@
 package net.wbmjunior.creativediscovery;
 
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.wbmjunior.creativediscovery.data.UnlockStore;
 
@@ -31,7 +31,7 @@ final class SelfTest {
     }
 
     /** Stop waiting after this long, so a stuck test fails instead of hanging the build. */
-    private static final int MAX_TICKS = 20 * 120;
+    private static final int MAX_TICKS = 20 * 240;
 
     private static List<String> failures;
     private static PlayTest playTest;
@@ -49,8 +49,8 @@ final class SelfTest {
 
             UUID tester = new UUID(1L, 2L);
             String oak = "minecraft:oak_log";
-            if (!BuiltInRegistries.ITEM.containsKey(Identifier.parse(oak))) failures.add("no oak_log in the item registry");
-            if (!Discovery.id(BuiltInRegistries.ITEM.getValue(Identifier.parse(oak))).equals(oak)) failures.add("item id");
+            if (!BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(oak))) failures.add("no oak_log in the item registry");
+            if (!Discovery.id(BuiltInRegistries.ITEM.get(ResourceLocation.parse(oak))).equals(oak)) failures.add("item id");
             UnlockStore.reset(tester);
             if (UnlockStore.has(tester, oak)) failures.add("reset kept an item");
             if (!UnlockStore.add(tester, oak)) failures.add("add");

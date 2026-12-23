@@ -1,6 +1,10 @@
 package net.wbmjunior.creativediscovery.neoforge;
 
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
@@ -14,6 +18,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.wbmjunior.creativediscovery.CreativeDiscovery;
+import net.wbmjunior.creativediscovery.PickBlock;
 import net.wbmjunior.creativediscovery.client.ClientDiscoveries;
 import net.wbmjunior.creativediscovery.network.DiscoveriesPayload;
 import net.wbmjunior.creativediscovery.network.Network;
@@ -36,6 +41,18 @@ public final class CreativeDiscoveryNeoForge {
             @Override
             public void send(ServerPlayer player, DiscoveriesPayload payload) {
                 PacketDistributor.sendToPlayer(player, payload);
+            }
+        };
+
+        PickBlock.results = new PickBlock.Results() {
+            @Override
+            public ItemStack block(ServerPlayer player, BlockState state, BlockHitResult hit) {
+                return state.getCloneItemStack(hit, player.level(), hit.getBlockPos(), player);
+            }
+
+            @Override
+            public ItemStack entity(ServerPlayer player, EntityHitResult hit) {
+                return hit.getEntity().getPickedResult(hit);
             }
         };
 

@@ -3,7 +3,7 @@ package net.wbmjunior.creativediscovery.network;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.wbmjunior.creativediscovery.CreativeDiscovery;
 
 import java.util.ArrayList;
@@ -18,7 +18,7 @@ import java.util.List;
  */
 public record DiscoveriesPayload(boolean enabled, boolean replace, List<String> itemIds) implements CustomPacketPayload {
     public static final CustomPacketPayload.Type<DiscoveriesPayload> TYPE =
-            new CustomPacketPayload.Type<>(Identifier.fromNamespaceAndPath(CreativeDiscovery.MOD_ID, "discoveries"));
+            new CustomPacketPayload.Type<>(ResourceLocation.fromNamespaceAndPath(CreativeDiscovery.MOD_ID, "discoveries"));
 
     /** Far above the number of items in a modpack, and small enough to stop a broken packet early. */
     private static final int MAX_IDS = 65536;

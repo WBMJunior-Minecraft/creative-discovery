@@ -8,9 +8,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.world.inventory.AbstractCraftingMenu;
+import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.ChargedProjectiles;
@@ -32,7 +31,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * The rules. Anything a player really holds counts as discovered: an item they picked from a block
- * (in creative, the server hands it over), crafted, smelted, picked up, or took from a chest.
+ * (see {@link PickBlock}), crafted, smelted, picked up, or took from a chest.
  * Only the creative screen's "give me this item" packet is checked, and it is refused for items
  * the player hasn't discovered.
  *
@@ -61,7 +60,7 @@ public final class Discovery {
 
     /** True if the id names an item that exists now. Ids from a removed mod stay saved but don't count. */
     public static boolean exists(String id) {
-        net.minecraft.resources.Identifier parsed = net.minecraft.resources.Identifier.tryParse(id);
+        net.minecraft.resources.ResourceLocation parsed = net.minecraft.resources.ResourceLocation.tryParse(id);
         return parsed != null && BuiltInRegistries.ITEM.containsKey(parsed);
     }
 
@@ -117,7 +116,15 @@ public final class Discovery {
         // also arrives as this packet, and the item must not be refused just because the
         // tick scan hasn't seen it yet.
         scan(player);
-        return undiscovered(key(player), stack) == null;
+        ItemStack missing = undiscovered(key(player), stack);
+        if (missing == null) return true;
+        // Pick-block sends this same packet on 1.21.1, and picking a block or mob is a way to discover it.
+        // Anything carried inside the item still has to be known.
+        if (missing != stack || !PickBlock.looksAt(player, stack)) return false;
+        for (ItemStack inside : contents(stack)) {
+            if (undiscovered(key(player), inside, 1) != null) return false;
+        }
+        return true;
     }
 
     /** Items inside items (a bundle in a shulker box in a bundle) deeper than this are refused. */
@@ -158,15 +165,15 @@ public final class Discovery {
         List<ItemStack> out = new ArrayList<>();
         ItemContainerContents container = stack.get(DataComponents.CONTAINER);
         if (container != null) {
-            for (ItemStackTemplate template : container.nonEmptyItems()) out.add(template.create());
+            for (ItemStack inside : container.nonEmptyItems()) out.add(inside);
         }
         BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
         if (bundle != null) {
-            for (ItemStackTemplate template : bundle.items()) out.add(template.create());
+            for (ItemStack inside : bundle.items()) out.add(inside);
         }
         ChargedProjectiles charged = stack.get(DataComponents.CHARGED_PROJECTILES);
         if (charged != null) {
-            for (ItemStackTemplate template : charged.items()) out.add(template.create());
+            out.addAll(charged.getItems());
         }
         return out;
     }
@@ -301,9 +308,10 @@ public final class Discovery {
 
     /** The 2x2 grid in the inventory, and a crafting table's grid if one is open. */
     private static List<Slot> craftingGrids(ServerPlayer player) {
-        List<Slot> slots = new ArrayList<>(player.inventoryMenu.getInputGridSlots());
-        if (player.containerMenu != player.inventoryMenu && player.containerMenu instanceof AbstractCraftingMenu crafting) {
-            slots.addAll(crafting.getInputGridSlots());
+        // Slot 0 of both menus is the crafting result; getSize() counts it and the grid after it.
+        List<Slot> slots = new ArrayList<>(player.inventoryMenu.slots.subList(1, player.inventoryMenu.getSize()));
+        if (player.containerMenu instanceof CraftingMenu crafting) {
+            slots.addAll(crafting.slots.subList(1, crafting.getSize()));
         }
         return slots;
     }
@@ -317,9 +325,9 @@ public final class Discovery {
 
     /** The item's name in the player's language, or its id if it no longer exists. */
     public static Component displayName(String id) {
-        net.minecraft.resources.Identifier parsed = net.minecraft.resources.Identifier.tryParse(id);
+        net.minecraft.resources.ResourceLocation parsed = net.minecraft.resources.ResourceLocation.tryParse(id);
         if (parsed != null && BuiltInRegistries.ITEM.containsKey(parsed)) {
-            return BuiltInRegistries.ITEM.getValue(parsed).getDefaultInstance().getHoverName();
+            return BuiltInRegistries.ITEM.get(parsed).getDefaultInstance().getHoverName();
         }
         return Component.literal(id);
     }

@@ -59,15 +59,6 @@ public abstract class CreativeModeInventoryScreenMixin implements ClientDiscover
         creativediscovery$filter();
     }
 
-    /**
-     * From 26.4 a click on a tab goes through the tab bar to showTab and never calls selectTab,
-     * so the tab's contents are filled there. Older versions have no showTab.
-     */
-    @Inject(method = "showTab", at = @At("TAIL"), require = 0)
-    private void creativediscovery$filterShown(CreativeModeTab tab, CallbackInfo ci) {
-        creativediscovery$filter();
-    }
-
     @Unique
     private void creativediscovery$filter() {
         if (!ClientDiscoveries.active() || selectedTab == null) return;
