@@ -203,6 +203,8 @@ final class PlayTest {
             key = Discovery.key(player);
             player.setGameMode(GameType.CREATIVE);
             player.teleportTo(level, floor.getX() + 0.5, floor.getY(), floor.getZ() + 0.5, java.util.Set.of(), 0, 0);
+            // A player without a real client never reports moving, so tell the game to load the chunks here.
+            level.getChunkSource().move(player);
             player.getAbilities().flying = false;
             player.onUpdateAbilities();
         }, () -> player.isCreative() && level.isPositionEntityTicking(floor) && ticksInStep > SPAWN_PROTECTION, 2000);
@@ -400,6 +402,7 @@ final class PlayTest {
             survivorKey = Discovery.key(survivor);
             survivor.setGameMode(GameType.SURVIVAL);
             survivor.teleportTo(level, floor.getX() + 0.5, floor.getY(), floor.getZ() + 0.5, java.util.Set.of(), 0, 0);
+            level.getChunkSource().move(survivor);
         }, () -> !survivor.isCreative() && ticksInStep > SPAWN_PROTECTION, 400);
         step("survival: holding items doesn't discover them", () -> {
             survivor.getInventory().setItem(0, stack(GOLD));
