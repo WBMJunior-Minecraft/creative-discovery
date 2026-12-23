@@ -21,6 +21,17 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # By default only the main branch saves its downloads. This branch needs other build tools, and
+          # fetching them again on every run makes the download sites turn GitHub away (error 429).
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Download the build tools, with a few tries
+        run: |
+          for wait in 20 40 60 0; do
+            ./gradlew help -q --console=plain && exit 0
+            sleep $wait
+          done
+          exit 1
       - name: Build
         run: ./gradlew build -Pmc=${{ matrix.mc }} --stacktrace
       - name: Check jars
@@ -88,6 +99,17 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # By default only the main branch saves its downloads. This branch needs other build tools, and
+          # fetching them again on every run makes the download sites turn GitHub away (error 429).
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - name: Download the build tools, with a few tries
+        run: |
+          for wait in 20 40 60 0; do
+            ./gradlew help -q --console=plain && exit 0
+            sleep $wait
+          done
+          exit 1
       - name: Install a virtual display and software OpenGL
         run: |
           sudo apt-get update -q
