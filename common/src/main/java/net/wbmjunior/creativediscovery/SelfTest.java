@@ -5,7 +5,15 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.wbmjunior.creativediscovery.data.UnlockStore;
 
+import io.netty.buffer.Unpooled;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.world.level.storage.LevelResource;
+import net.wbmjunior.creativediscovery.network.DiscoveriesPayload;
+
+import java.io.IOException;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -54,6 +62,8 @@ final class SelfTest {
             if (Discovery.totalItems() < 1000) failures.add("only " + Discovery.totalItems() + " items");
             UnlockStore.reset(tester);
             UnlockStore.save();
+            brokenFiles(server, failures);
+            bigLists(failures);
             playTest = new PlayTest(server, failures);
         } catch (Throwable t) {
             CreativeDiscovery.LOG.error("Self-test error", t);
@@ -83,6 +93,70 @@ final class SelfTest {
             CreativeDiscovery.LOG.error("CD SELFTEST FAILED: {}", failures);
         }
         server.halt(false);
+    }
+
+    /**
+     * A file that can't be read (a crash mid-write on a disk without atomic moves, or a typo in a
+     * hand edit) must be set aside, not overwritten by the next save with an empty list.
+     */
+    private static void brokenFiles(MinecraftServer server, List<String> failures) throws IOException {
+        Path dir = server.getWorldPath(LevelResource.ROOT).resolve(CreativeDiscovery.MOD_ID);
+        UnlockStore.close();
+        Files.writeString(dir.resolve("discoveries.json"), "{\"players\": {\"broken");
+        UnlockStore.open(server);
+        UnlockStore.save();
+        if (!keptCopy(dir, "discoveries.json")) failures.add("a broken discoveries.json was overwritten, losing every discovery in it");
+        Files.writeString(dir.resolve("config.json"), "{\"enabled\": true, broken");
+        UnlockStore.reloadConfig();
+        if (!keptCopy(dir, "config.json")) failures.add("a broken config.json was overwritten with the defaults");
+        try (var files = Files.list(dir)) {
+            for (Path file : files.toList()) {
+                if (file.getFileName().toString().contains(".broken")) Files.delete(file);
+            }
+        }
+        UnlockStore.reloadConfig();
+        UnlockStore.save();
+    }
+
+    private static boolean keptCopy(Path dir, String name) throws IOException {
+        try (var files = Files.list(dir)) {
+            return files.anyMatch(file -> {
+                String fileName = file.getFileName().toString();
+                if (!fileName.startsWith(name) || fileName.equals(name) || fileName.endsWith(".tmp")) return false;
+                try {
+                    return Files.readString(file).contains("broken");
+                } catch (IOException e) {
+                    return false;
+                }
+            });
+        }
+    }
+
+    /** Fabric API drops a player whose mod packet is over 1 MiB. */
+    private static final int PACKET_LIMIT = 1024 * 1024;
+
+    /**
+     * A very large modpack's full list (40,000 ids, about 1.3 MB) must reach the player in parts under
+     * the limit, the first replacing what their game has and the rest adding to it.
+     */
+    private static void bigLists(List<String> failures) {
+        List<String> ids = new ArrayList<>();
+        for (int i = 0; i < 40_000; i++) ids.add(String.format("examplemod:some_item_name_%05d", i));
+        List<DiscoveriesPayload> parts = Discovery.fullList(true, ids);
+        List<String> received = new ArrayList<>();
+        for (int i = 0; i < parts.size(); i++) {
+            DiscoveriesPayload part = parts.get(i);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+            DiscoveriesPayload.STREAM_CODEC.encode(buf, part);
+            if (buf.readableBytes() >= PACKET_LIMIT) failures.add("a discovery list packet is " + buf.readableBytes() + " bytes");
+            buf.release();
+            if (part.replace() != (i == 0)) failures.add("only the first part of a list should replace the old one");
+            received.addAll(part.itemIds());
+        }
+        if (parts.size() < 2) failures.add("a 40,000-item list went out as one packet");
+        if (!received.equals(ids)) failures.add("a list split into parts lost or reordered ids");
+        List<DiscoveriesPayload> empty = Discovery.fullList(true, List.of());
+        if (empty.size() != 1 || !empty.get(0).replace()) failures.add("an empty list must still clear the player's game");
     }
 
     private static boolean classExists(String name) {

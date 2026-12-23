@@ -12,6 +12,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.function.Supplier;
 
 /** Reads and writes the mod's JSON files. Writes go through a temp file, so a crash can't leave half a file. */
@@ -26,8 +28,25 @@ public final class JsonFiles {
             T value = GSON.fromJson(reader, type);
             return value == null ? fallback.get() : value;
         } catch (IOException | JsonParseException e) {
-            CreativeDiscovery.LOG.error("Could not read {}, starting fresh", file, e);
+            Path kept = keepBroken(file);
+            CreativeDiscovery.LOG.error("Could not read {}, starting fresh. The old file was kept as {}", file,
+                    kept == null ? "nothing (it could not be copied)" : kept.getFileName(), e);
             return fallback.get();
+        }
+    }
+
+    /**
+     * Copies a file that can't be read to name.broken-date-time before the next write replaces it,
+     * so a hand-editing typo or a damaged disk never silently wipes the discoveries in it.
+     */
+    private static Path keepBroken(Path file) {
+        String stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS"));
+        Path kept = file.resolveSibling(file.getFileName() + ".broken-" + stamp);
+        try {
+            Files.copy(file, kept, StandardCopyOption.REPLACE_EXISTING);
+            return kept;
+        } catch (IOException e) {
+            return null;
         }
     }
 

@@ -3,6 +3,11 @@
 ## 1.0.2
 
 - Credits WBMJunior as the author, with Claude as co-author, in the mod's details, README and Modrinth description.
+- The creative screen now checks what's inside bundles, shulker boxes and other containers, and loaded crossbows. Before, a saved hotbar from another world could bring in a discovered bundle full of undiscovered items.
+- Dying in creative now also forgets items left in the crafting grid and items inside carried bundles and shulker boxes. Before, those survived the "forget carried items" rule.
+- A discoveries.json or config.json that can't be read is kept as a .broken copy instead of being overwritten. Before, one typo or a damaged file meant every discovery in it was lost at the next save.
+- Items from a mod that was removed no longer count toward "12 of 1,500" and are never picked as a random item to forget. They stay saved in case the mod comes back.
+- Very large modpacks: the full discovery list is sent in parts. A list over about 32,000 items was bigger than Fabric API allows in one packet, which would drop the player.
 
 ## 1.0.1
 

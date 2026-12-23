@@ -79,10 +79,12 @@ public final class DiscoveryCommands {
     private static int progress(CommandContext<CommandSourceStack> ctx, ServerPlayer player) {
         UUID key = Discovery.key(player);
         List<String> known = new ArrayList<>(UnlockStore.view(key));
+        // Items from a mod that was removed stay saved, in case it comes back, but don't count.
+        int found = Discovery.foundCount(key);
         String whose = UnlockStore.config().sharedDiscoveries ? "Everyone has"
                 : ctx.getSource().getPlayer() == player ? "You have" : player.getName().getString() + " has";
         MutableComponent message = Messages.info("%s discovered ", whose)
-                .append(Component.literal(String.format(Locale.ROOT, "%,d of %,d", known.size(), Discovery.totalItems()))
+                .append(Component.literal(String.format(Locale.ROOT, "%,d of %,d", found, Discovery.totalItems()))
                         .withStyle(ChatFormatting.GOLD))
                 .append(Messages.info(" items."));
         if (!known.isEmpty()) {
@@ -95,7 +97,7 @@ public final class DiscoveryCommands {
         }
         if (!Discovery.enabled()) message.append(Messages.error(" (The rules are turned off in this world.)"));
         ctx.getSource().sendSuccess(() -> message, false);
-        return known.size();
+        return found;
     }
 
     private static String item(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
