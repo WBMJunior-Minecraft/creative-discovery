@@ -7,6 +7,10 @@ dependencies {
     compileOnly("org.jspecify:jspecify:${jspecify_version}")
 }
 
+// -PtestPlayer=Second is a second player beside the first, with a game folder of their own.
+def player = (findProperty('testPlayer') ?: 'Tester').toString()
+def clientFolder = player == 'Tester' ? 'shipped-client' : "shipped-client-${player}".toString()
+
 neoForge {
     version = neoforge_version
     // Automatically enable neoforge AccessTransformers if the file exists
@@ -26,9 +30,9 @@ neoForge {
         // The jar that ships, from a mods folder. scripts/client-join-test.sh runs a server and a client this way.
         shippedClient {
             client()
-            gameDirectory = this.file('runs/shipped-client')
+            gameDirectory = this.file("runs/$clientFolder")
             loadedMods = []
-            programArguments.addAll('--username', 'Tester', '--quickPlayMultiplayer', "localhost:${findProperty('testPort') ?: '25565'}".toString())
+            programArguments.addAll('--username', player, '--quickPlayMultiplayer', "localhost:${findProperty('testPort') ?: '25565'}".toString())
         }
         shippedServer {
             server()
@@ -52,7 +56,7 @@ neoForge {
 ['client', 'server'].each { side ->
     def copy = tasks.register("${side}ShippedMods", Sync) {
         from(tasks.named('jar'))
-        into(this.file("runs/shipped-${side}/mods"))
+        into(this.file(side == 'client' ? "runs/$clientFolder/mods" : 'runs/shipped-server/mods'))
     }
     tasks.named { it == "runShipped${side.capitalize()}".toString() }.configureEach { dependsOn(copy) }
 }
