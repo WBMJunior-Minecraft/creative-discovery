@@ -19,7 +19,14 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.TagParser;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.item.component.BundleContents;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.GameType;
@@ -59,6 +66,13 @@ final class PlayTest {
     private static final String PIG_EGG = "minecraft:pig_spawn_egg";
     private static final String COW_EGG = "minecraft:cow_spawn_egg";
     private static final String LAPIS = "minecraft:lapis_lazuli";
+    private static final String CHEST = "minecraft:chest";
+    private static final String BARREL = "minecraft:barrel";
+    private static final String FRAME = "minecraft:item_frame";
+    private static final String POT = "minecraft:decorated_pot";
+    private static final String SHERD = "minecraft:angler_pottery_sherd";
+    private static final String NETHERITE_BLOCK = "minecraft:netherite_block";
+    private static final String COPPER = "minecraft:copper_ingot";
     private static final String AMETHYST = "minecraft:amethyst_shard";
     /** An item id from a mod that was removed after the player found it. */
     private static final String REMOVED = "removedmod:widget";
@@ -321,6 +335,8 @@ final class PlayTest {
         check("creative screen: a bundle holding only discovered items is allowed",
                 () -> creativeSlot(holding(BUNDLE, DIRT)),
                 () -> player.getInventory().getItem(0).is(item(BUNDLE)));
+        hiddenItemSteps();
+        heldItemSteps();
         check("progress counts only items that still exist", () -> {
             player.getInventory().setItem(0, ItemStack.EMPTY);
             UnlockStore.add(key, REMOVED);
@@ -378,6 +394,17 @@ final class PlayTest {
             // Carried inside a bundle.
             UnlockStore.add(key, AMETHYST);
             player.getInventory().setItem(3, holding(BUNDLE, AMETHYST));
+            // Lying in an anvil's screen, which drops it when the player dies.
+            UnlockStore.add(key, COPPER);
+            player.openMenu(new SimpleMenuProvider((id, inventory, who) -> new AnvilMenu(id, inventory,
+                    ContainerLevelAccess.create(level, floor)), Component.literal("Anvil")));
+            player.containerMenu.getSlot(0).set(stack(COPPER));
+            // A starting item is kept, but not the forgotten items inside it.
+            UnlockStore.config().startingItems = new ArrayList<>(List.of(DIRT, CHEST));
+            UnlockStore.add(key, CHEST);
+            ItemStack chest = stack(CHEST);
+            chest.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(stack(DIAMOND), stack(DIRT))));
+            player.getInventory().setItem(4, chest);
         }, () -> UnlockStore.has(key, DIRT) && UnlockStore.has(key, OAK) && UnlockStore.has(key, DIAMOND), 5);
         check("an item found but not carried", () -> UnlockStore.add(key, EMERALD), () -> UnlockStore.has(key, EMERALD));
         check("rule on: ordinary damage kills a creative player", () -> {
@@ -392,6 +419,10 @@ final class PlayTest {
                 () -> UnlockStore.has(key, DIRT) && UnlockStore.has(key, EMERALD));
         step("forgotten items don't drop, starting items do", () -> {},
                 () -> dropped(DIRT) && !dropped(OAK) && !dropped(DIAMOND), 5);
+        check("death forgets items lying in an open anvil", () -> {}, () -> !UnlockStore.has(key, COPPER) && !dropped(COPPER));
+        check("a starting item drops without the forgotten items inside it", () -> {}, () -> droppedStack(CHEST) != null
+                && droppedStack(CHEST).getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream()
+                        .noneMatch(inside -> inside.is(item(DIAMOND))));
 
         // Survival: the mod stays out of the way, with every death rule turned up.
         step("survival: a second player joins in survival", () -> {
@@ -418,6 +449,181 @@ final class PlayTest {
         check("survival: death forgets nothing", () -> {}, () -> UnlockStore.has(survivorKey, EMERALD));
         step("survival: every carried item drops", () -> {},
                 () -> dropped(GOLD) && dropped(BED) && dropped(EMERALD), 5);
+    }
+
+    /**
+     * Items an ordinary-looking item can bring along without showing them: a modified game or a saved hotbar
+     * can put any data on a discovered item. Each of these gives the player NETHERITE (or a mob, or loot)
+     * once it is placed, eaten or broken, so the creative screen must refuse them all.
+     */
+    private void hiddenItemSteps() {
+        String itemNbt = "{id:\"" + NETHERITE + "\",count:1}";
+        check("hidden items: the test player knows the wrappers", () -> {
+            for (String known : List.of(CHEST, BARREL, PIG_EGG, FRAME, POT, "minecraft:mushroom_stew", "minecraft:painting",
+                    "minecraft:armor_stand", "minecraft:campfire", "minecraft:beehive", "minecraft:enchanted_book")) UnlockStore.add(key, known);
+            for (String unknown : List.of(NETHERITE, NETHERITE_BLOCK, COW_EGG, "minecraft:bowl", SHERD)) UnlockStore.remove(key, unknown);
+        }, () -> UnlockStore.has(key, POT) && !UnlockStore.has(key, NETHERITE));
+        refused("a chest with items in its block data", () -> blockData(CHEST, "{id:\"minecraft:chest\",Items:[{Slot:0b,id:\"" + NETHERITE + "\",count:1}]}"));
+        refused("a chest whose block data leaves out the count", () -> blockData(CHEST, "{id:\"minecraft:chest\",Items:[{Slot:0b,id:\"netherite_ingot\"}]}"));
+        refused("a chest that rolls dungeon loot", () -> blockData(CHEST, "{id:\"minecraft:chest\",LootTable:\"minecraft:chests/end_city_treasure\"}"));
+        refused("a chest with a loot component", () -> {
+            ItemStack chest = stack(CHEST);
+            chest.set(DataComponents.CONTAINER_LOOT, new net.minecraft.world.item.component.SeededContainerLoot(
+                    net.minecraft.world.level.storage.loot.BuiltInLootTables.END_CITY_TREASURE, 0));
+            return chest;
+        });
+        refused("an item frame holding an item", () -> entityData(FRAME, "{id:\"minecraft:item_frame\",Item:" + itemNbt + "}"));
+        refused("an armor stand holding an item", () -> entityData("minecraft:armor_stand", "{id:\"minecraft:armor_stand\",HandItems:[" + itemNbt + ",{}]}"));
+        refused("a pig egg that makes a cow", () -> entityData(PIG_EGG, "{id:\"minecraft:cow\"}"));
+        refused("a pig egg that drops an item", () -> entityData(PIG_EGG, "{id:\"minecraft:item\",Item:" + itemNbt + "}"));
+        refused("a pig egg that makes a falling block", () -> entityData(PIG_EGG, "{id:\"minecraft:falling_block\",BlockState:{Name:\"" + NETHERITE_BLOCK + "\"},Time:1}"));
+        refused("food that leaves an item behind", () -> {
+            ItemStack stew = stack("minecraft:mushroom_stew");
+            stew.set(DataComponents.FOOD, new net.minecraft.world.food.FoodProperties(1, 1, true, 0.1F, java.util.Optional.of(stack(NETHERITE)), List.of()));
+            return stew;
+        });
+        refused("a decorated pot made of ingots", () -> {
+            ItemStack pot = stack(POT);
+            pot.set(DataComponents.POT_DECORATIONS, new net.minecraft.world.level.block.entity.PotDecorations(
+                    item(NETHERITE), item(NETHERITE), item(NETHERITE), item(NETHERITE)));
+            return pot;
+        });
+        // What the creative tabs really hold must keep working.
+        allowed("a stew whose bowl isn't discovered", () -> stack("minecraft:mushroom_stew"));
+        allowed("a painting with its picture set", () -> entityData("minecraft:painting", "{id:\"minecraft:painting\",variant:\"minecraft:kebab\"}"));
+        allowed("a plain decorated pot", () -> stack(POT));
+        allowed("a chest with a discovered item in its block data", () -> blockData(CHEST, "{id:\"minecraft:chest\",Items:[{Slot:0b,id:\"" + DIRT + "\",count:1}]}"));
+        allowed("a renamed chest", () -> blockData(CHEST, "{id:\"minecraft:chest\",CustomName:'\"minecraft:netherite_ingot\"'}"));
+
+        // On 1.21.1 the game fills an item in from the block its data points at, which is how Ctrl + pick-block copies a chest.
+        check("ctrl-pick: a chest the player isn't looking at can't be copied", () -> {
+            player.setPos(Vec3.atBottomCenterOf(floor));
+            player.getInventory().clearContent();
+            level.setBlockAndUpdate(floor.offset(0, 1, 2), Blocks.BARREL.defaultBlockState());
+            ((net.minecraft.world.level.block.entity.BarrelBlockEntity) level.getBlockEntity(floor.offset(0, 1, 2))).setItem(0, stack(NETHERITE));
+            look(180, 0);
+            creativeSlot(copyOf(BARREL, floor.offset(0, 1, 2)));
+        }, () -> player.getInventory().getItem(0).isEmpty());
+        check("ctrl-pick: a chest the player looks at is copied, contents and all", () -> {
+            look(0, 0);
+            creativeSlot(copyOf(BARREL, floor.offset(0, 1, 2)));
+        }, () -> holdsNetherite(player.getInventory().getItem(0)));
+        check("pick-block: a pot with undiscovered sherds in it is allowed", () -> {
+            level.setBlockAndUpdate(floor.offset(0, 1, 2), Blocks.DECORATED_POT.defaultBlockState());
+            clearDrops(); // what was in the barrel; the player would pick it up into the slot these checks look at
+            var pot = (net.minecraft.world.level.block.entity.DecoratedPotBlockEntity) level.getBlockEntity(floor.offset(0, 1, 2));
+            ItemStack made = stack(POT);
+            made.set(DataComponents.POT_DECORATIONS, new net.minecraft.world.level.block.entity.PotDecorations(
+                    item(SHERD), item(SHERD), item(SHERD), item(SHERD)));
+            pot.setFromItem(made);
+            creativeSlot(made.copy());
+        }, () -> player.getInventory().getItem(0).is(item(POT)));
+        check("pick-block: the same pot from anywhere else is refused", () -> {
+            level.setBlockAndUpdate(floor.offset(0, 1, 2), Blocks.AIR.defaultBlockState());
+            player.getInventory().clearContent();
+            Discovery.forget(server, key, List.of());
+            ItemStack made = stack(POT);
+            made.set(DataComponents.POT_DECORATIONS, new net.minecraft.world.level.block.entity.PotDecorations(
+                    item(SHERD), item(SHERD), item(SHERD), item(SHERD)));
+            creativeSlot(made);
+        }, () -> player.getInventory().getItem(0).isEmpty());
+    }
+
+    /**
+     * Moving an item around inside the creative screen takes it out of one slot and asks for it in another.
+     * Something the player really holds must survive that, whatever it carries.
+     */
+    private void heldItemSteps() {
+        check("moving a found shulker box with undiscovered items in it keeps it", () -> {
+            player.getInventory().clearContent();
+            ItemStack box = holding(SHULKER, NETHERITE);
+            player.getInventory().setItem(0, box.copy());
+            creativePacket(36, ItemStack.EMPTY);
+            creativePacket(37, box.copy());
+        }, () -> holdsNetherite(player.getInventory().getItem(1)));
+        check("swapping it with another stack keeps both", () -> {
+            player.getInventory().setItem(2, stack(DIRT));
+            ItemStack box = player.getInventory().getItem(1).copy();
+            creativePacket(37, ItemStack.EMPTY);
+            creativePacket(38, box);
+            creativePacket(37, stack(DIRT));
+        }, () -> holdsNetherite(player.getInventory().getItem(2)) && player.getInventory().getItem(1).is(item(DIRT)));
+        check("a crossbow the game loaded with a free arrow can be moved", () -> {
+            UnlockStore.remove(key, "minecraft:arrow");
+            ItemStack bow = holding(CROSSBOW, "minecraft:arrow");
+            player.getInventory().setItem(0, bow.copy());
+            creativePacket(36, ItemStack.EMPTY);
+            creativePacket(39, bow.copy());
+        }, () -> player.getInventory().getItem(3).is(item(CROSSBOW)));
+        check("throwing it out of the creative screen drops it", () -> {
+            clearDrops();
+            ItemStack box = player.getInventory().getItem(2).copy();
+            creativePacket(38, ItemStack.EMPTY);
+            creativePacket(-1, box);
+        }, () -> dropped(SHULKER));
+        check("a box the player never held is still refused", () -> {
+            clearDrops();
+            creativePacket(37, holding(SHULKER, NETHERITE_BLOCK));
+        }, () -> !player.getInventory().getItem(1).is(item(SHULKER)));
+        check("forgetting an item takes it out of a bundle too", () -> {
+            player.getInventory().clearContent();
+            ItemStack bundle = stack(BUNDLE);
+            bundle.set(DataComponents.BUNDLE_CONTENTS, new BundleContents(List.of(stack(DIRT), stack(NETHERITE))));
+            player.getInventory().setItem(0, bundle);
+            UnlockStore.add(key, NETHERITE);
+            Discovery.forget(server, key, List.of(NETHERITE));
+        }, () -> player.getInventory().getItem(0).is(item(BUNDLE))
+                && player.getInventory().getItem(0).get(DataComponents.BUNDLE_CONTENTS).size() == 1);
+        check("held items: done", () -> player.getInventory().clearContent(), () -> true);
+    }
+
+    private void refused(String what, java.util.function.Supplier<ItemStack> made) {
+        check("hidden items: " + what + " is refused", () -> creativeSlot(made.get()), () -> player.getInventory().getItem(0).isEmpty());
+    }
+
+    private void allowed(String what, java.util.function.Supplier<ItemStack> made) {
+        check("hidden items: " + what + " is allowed", () -> creativeSlot(made.get()), () -> !player.getInventory().getItem(0).isEmpty());
+    }
+
+    private static CompoundTag nbt(String text) {
+        try {
+            return TagParser.parseTag(text);
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            throw new IllegalStateException(text, e);
+        }
+    }
+
+    private static ItemStack blockData(String id, String data) {
+        ItemStack stack = stack(id);
+        stack.set(DataComponents.BLOCK_ENTITY_DATA, CustomData.of(nbt(data)));
+        return stack;
+    }
+
+    private static ItemStack entityData(String id, String data) {
+        ItemStack stack = stack(id);
+        stack.set(DataComponents.ENTITY_DATA, CustomData.of(nbt(data)));
+        return stack;
+    }
+
+    /** What Ctrl + pick-block sends on 1.21.1: the block's item, and where the block is. */
+    private static ItemStack copyOf(String id, BlockPos pos) {
+        return blockData(id, "{id:\"" + id + "\",x:" + pos.getX() + ",y:" + pos.getY() + ",z:" + pos.getZ() + "}");
+    }
+
+    private static boolean holdsNetherite(ItemStack stack) {
+        return stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).nonEmptyStream().anyMatch(inside -> inside.is(item(NETHERITE)))
+                || stack.getOrDefault(DataComponents.BLOCK_ENTITY_DATA, CustomData.EMPTY).copyTag().toString().contains(NETHERITE);
+    }
+
+    private void creativePacket(int slot, ItemStack stack) {
+        player.connection.handleSetCreativeModeSlot(new ServerboundSetCreativeModeSlotPacket(slot, stack));
+    }
+
+    private @org.jspecify.annotations.Nullable ItemStack droppedStack(String id) {
+        for (ItemEntity entity : level.getEntitiesOfClass(ItemEntity.class, new AABB(floor).inflate(8))) {
+            if (entity.getItem().is(item(id))) return entity.getItem();
+        }
+        return null;
     }
 
     /** Takes away the items the creative death dropped, so the survival checks see only their own. */
