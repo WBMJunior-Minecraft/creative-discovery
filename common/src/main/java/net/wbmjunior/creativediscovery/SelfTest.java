@@ -138,6 +138,27 @@ final class SelfTest {
         if (!known.equals(List.of("minecraft:dirt", "removedmod:widget"))) failures.add("a hand-edited discoveries.json was read as " + known);
         UnlockStore.reset(tester);
         Files.writeString(dir.resolve("config.json"), "{}");
+        renamedItems(server, dir, tester, failures);
+    }
+
+    /** A world brought over from 1.21.1 must keep what was found there, under the names items have now. */
+    private static void renamedItems(MinecraftServer server, Path dir, UUID tester, List<String> failures) throws IOException {
+        UnlockStore.close();
+        Files.writeString(dir.resolve("discoveries.json"), "{\"players\": {\"" + tester
+                + "\": [\"minecraft:dirt\", \"minecraft:chain\", \"minecraft:ocean_explorer_map\", \"minecraft:turtle_scute\"]}}");
+        UnlockStore.open(server);
+        List<String> known = new ArrayList<>(UnlockStore.view(tester));
+        List<String> expected = new ArrayList<>(List.of("minecraft:dirt", "minecraft:iron_chain", "minecraft:ocean_explorer_map", "minecraft:turtle_scute"));
+        String map = "minecraft:ocean_monument_map";
+        if (BuiltInRegistries.ITEM.containsKey(Identifier.parse(map))) expected.set(2, map);
+        if (!known.equals(expected)) failures.add("discoveries from an older world were read as " + known);
+        UnlockStore.reset(tester);
+        Files.writeString(dir.resolve("config.json"), "{\"startingItems\": [\"chain\"]}");
+        UnlockStore.reloadConfig();
+        UnlockStore.reset(tester);
+        known = new ArrayList<>(UnlockStore.view(tester));
+        if (!known.equals(List.of("minecraft:iron_chain"))) failures.add("a starting item under its old name was read as " + known);
+        Files.writeString(dir.resolve("config.json"), "{}");
     }
 
     private static boolean keptCopy(Path dir, String name) throws IOException {
