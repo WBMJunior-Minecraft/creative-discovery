@@ -17,7 +17,8 @@ import java.util.stream.Collectors;
 /**
  * Used only for testing: with CD_CLIENTTEST set, a client that has joined a server as an operator in
  * creative plays the mod through once (empty tabs, pick-block, the hearts, a refused item), saves
- * screenshots, logs the result and closes the game. Normal games never run it.
+ * screenshots, logs the result and closes the game. Normal games never run it. A number in CD_CLIENTTEST is
+ * how many discoveries the server is known to have for the player, to test very large lists.
  */
 public final class ClientTest {
     private ClientTest() {}
@@ -33,6 +34,11 @@ public final class ClientTest {
         // The "chat can't be verified" notice would cover the pictures.
         mc.getToasts().clear();
         switch (++inWorld) {
+            case 50 -> {
+                String number = System.getenv("CD_CLIENTTEST");
+                int expected = number.matches("\\d+") ? Integer.parseInt(number) : 0;
+                if (expected > 1) check(ClientDiscoveries.count() == expected, ClientDiscoveries.count() + " of " + expected + " discoveries arrived");
+            }
             case 60 -> {
                 for (String command : List.of("gamemode creative @s", "clear @s", "discovery reset @s", "time set day",
                         "fill ~-3 ~ ~-3 ~3 ~3 ~3 air", "fill ~-3 ~-1 ~-3 ~3 ~-1 ~3 stone", "setblock ~ ~1 ~2 gold_block", "tp @s ~ ~ ~ 0 0")) {

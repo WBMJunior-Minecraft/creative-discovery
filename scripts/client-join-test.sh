@@ -14,6 +14,12 @@ client=$root/$loader/runs/shipped-client
 mkdir -p "$server" "$client"
 cd "$root"
 rm -rf "$server/world" "$client/screenshots"
+# SEED_IDS=40000 starts Tester off with that many discoveries, as a very large modpack would.
+if [ -n "${SEED_IDS:-}" ]; then
+  mkdir -p "$server/world/creativediscovery"
+  python3 -c 'import json, sys; print(json.dumps({"players": {"f3d28cb0-7225-3cb1-baeb-2dadd2be89ae": ["examplemod:some_item_name_%05d" % i for i in range(int(sys.argv[1]))]}}))' \
+    "$SEED_IDS" > "$server/world/creativediscovery/discoveries.json"
+fi
 echo "eula=true" > "$server/eula.txt"
 printf 'online-mode=false\nserver-port=%s\nlevel-type=minecraft\\:flat\ngenerate-structures=false\ndifficulty=peaceful\nspawn-monsters=false\nview-distance=5\nenforce-secure-profile=false\n' "$port" > "$server/server.properties"
 # "Tester" as an operator: an offline player's id comes from the name.
@@ -27,7 +33,7 @@ for _ in $(seq 1 300); do
   kill -0 $task 2>/dev/null || break
   sleep 1
 done
-CD_CLIENTTEST=1 timeout 600 xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX +render -noreset" \
+CD_CLIENTTEST=${SEED_IDS:-1} timeout 600 xvfb-run -a -s "-screen 0 1280x720x24 +extension GLX +render -noreset" \
   ./gradlew ":$loader:runShippedClient" -PtestPort="$port" "$@" --console=plain > "$root/$loader-join-client.log" 2>&1 < /dev/null
 kill $task 2>/dev/null
 wait $task 2>/dev/null
