@@ -510,6 +510,7 @@ final class PlayTest {
         }, () -> holdsNetherite(player.getInventory().getItem(0)));
         check("pick-block: a pot with undiscovered sherds in it is allowed", () -> {
             level.setBlockAndUpdate(floor.offset(0, 1, 2), Blocks.DECORATED_POT.defaultBlockState());
+            clearDrops(); // what was in the barrel; the player would pick it up into the slot these checks look at
             var pot = (net.minecraft.world.level.block.entity.DecoratedPotBlockEntity) level.getBlockEntity(floor.offset(0, 1, 2));
             ItemStack made = stack(POT);
             made.set(DataComponents.POT_DECORATIONS, new net.minecraft.world.level.block.entity.PotDecorations(
