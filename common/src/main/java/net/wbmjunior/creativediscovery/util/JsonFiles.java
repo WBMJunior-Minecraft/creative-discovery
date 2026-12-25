@@ -35,6 +35,16 @@ public final class JsonFiles {
         }
     }
 
+    /** Reads a file as it is, or returns null (and logs why) when it can't be read. Never touches the file. */
+    public static <T> T readOrNull(Path file, Class<T> type) {
+        try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            return GSON.fromJson(reader, type);
+        } catch (IOException | JsonParseException e) {
+            CreativeDiscovery.LOG.error("Could not read {}", file, e);
+            return null;
+        }
+    }
+
     /**
      * Copies a file that can't be read to name.broken-date-time before the next write replaces it,
      * so a hand-editing typo or a damaged disk never silently wipes the discoveries in it.
