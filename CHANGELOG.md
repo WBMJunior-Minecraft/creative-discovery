@@ -5,6 +5,12 @@
 First release for Minecraft 1.21.1, on Fabric and NeoForge, with every feature of 1.0.2 for 26.x. The notes below and under older versions are from the 26.x releases.
 
 - On 1.21.1 pick-block and the creative screen ask the server for an item in the same way, so the server looks at what's in front of the player to tell a pick from a request for something undiscovered. This works for players without the mod too.
+- Closes ways a saved hotbar or a modified game could still bring in undiscovered items: hidden in a chest's, item frame's, armor stand's or decorated pot's saved data, as dungeon loot, as food that leaves an item behind, or as a spawn egg that makes another mob or a dropped item.
+- A modified game can no longer copy any chest in the loaded world by naming its position. Ctrl + pick-block still copies the chest you're looking at.
+- Moving something you found in the creative inventory no longer deletes it. Before, a shulker box or bundle with undiscovered items inside, or a crossbow loaded with a free arrow, disappeared when it was moved to another slot or thrown out.
+- Forgetting an item now also takes it out of the bundles, shulker boxes and crossbows you carry, and dying in creative counts what you left in an open anvil, enchanting table, grindstone, loom, stonecutter, cartography table, smithing table, beacon or trade.
+- `/discovery reload` with a mistake in config.json keeps the current settings and leaves the file for you to fix, and tells you. Before, it put every setting back to its default.
+- Item ids typed by hand in config.json can have capitals or no `minecraft:`, and a comma too many no longer stops the world from loading.
 - Credits WBMJunior as the author, with Claude as co-author, in the mod's details, README and Modrinth description.
 - The creative screen now checks what's inside bundles, shulker boxes and other containers, and loaded crossbows. Before, a saved hotbar from another world could bring in a discovered bundle full of undiscovered items.
 - Dying in creative now also forgets items left in the crafting grid and items inside carried bundles and shulker boxes. Before, those survived the "forget carried items" rule.
