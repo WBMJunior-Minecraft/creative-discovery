@@ -1,6 +1,7 @@
 package net.wbmjunior.creativediscovery;
 
 import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.component.TypedDataComponent;
@@ -20,7 +21,6 @@ import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.component.BundleContents;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.component.ItemContainerContents;
-import net.minecraft.world.item.component.TypedEntityData;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -42,6 +42,8 @@ public final class Contents {
     static final int MAX_DEPTH = 8;
     /** The same for data inside data. */
     private static final int MAX_DATA_DEPTH = 64;
+    /** The most a container item can hold (ItemContainerContents). */
+    private static final int MAX_SLOTS = 256;
 
     /** Data whose items are looked at one by one instead of by searching the saved form. */
     private static final Set<DataComponentType<?>> READ_DIRECTLY = Set.of(DataComponents.CONTAINER, DataComponents.BUNDLE_CONTENTS,
@@ -96,8 +98,9 @@ public final class Contents {
         ItemContainerContents container = stack.get(DataComponents.CONTAINER);
         if (container != null) {
             // Empty places stay, so everything else keeps its slot.
-            List<ItemStack> left = new ArrayList<>();
-            container.itemCopies().forEach(inner -> left.add(ids.contains(Discovery.id(inner)) ? ItemStack.EMPTY : without(inner, ids, depth + 1)));
+            NonNullList<ItemStack> left = NonNullList.withSize(MAX_SLOTS, ItemStack.EMPTY);
+            container.copyInto(left);
+            left.replaceAll(inner -> ids.contains(Discovery.id(inner)) ? ItemStack.EMPTY : without(inner, ids, depth + 1));
             out.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(left));
         }
         BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
@@ -128,8 +131,8 @@ public final class Contents {
     /** Only data that was changed from what the item normally has is searched: a stew always leaves its bowl behind. */
     private static @Nullable ItemStack hidden(ItemStack stack, Predicate<String> known, HolderLookup.Provider registries) {
         if (stack.getItem() instanceof SpawnEggItem) {
-            EntityType<?> mob = TypedEntityData.getType(stack);
-            if (mob != null && mob != TypedEntityData.getType(new ItemStack(stack.getItem()))) {
+            EntityType<?> mob = mobOf(stack);
+            if (mob != null && mob != mobOf(new ItemStack(stack.getItem()))) {
                 String other = eggOf(mob);
                 if (other == null) return stack;
                 if (!known.test(other)) return named(other, stack);
@@ -169,6 +172,11 @@ public final class Contents {
         Identifier parsed = Identifier.tryParse(id);
         Item item = parsed == null ? Items.AIR : BuiltInRegistries.ITEM.getValue(parsed);
         return item == Items.AIR ? otherwise : new ItemStack(item);
+    }
+
+    private static @Nullable EntityType<?> mobOf(ItemStack egg) {
+        var data = egg.get(DataComponents.ENTITY_DATA);
+        return data == null ? null : data.type();
     }
 
     private static @Nullable String eggOf(EntityType<?> type) {
