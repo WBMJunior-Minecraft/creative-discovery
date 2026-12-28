@@ -24,7 +24,7 @@ public abstract class ServerGamePacketListenerImplMixin {
         // The packet first arrives on the network thread and the game hands it to the server thread.
         // Only judge it there, where the player's inventory is safe to read.
         if (!player.level().getServer().isSameThread()) return;
-        if (!Discovery.allowCreativeItem(player, packet.itemStack())) {
+        if (!Discovery.allowCreativeItem(player, packet.slotNum(), packet.itemStack())) {
             ci.cancel();
             Discovery.refuse(player, packet.itemStack());
         }

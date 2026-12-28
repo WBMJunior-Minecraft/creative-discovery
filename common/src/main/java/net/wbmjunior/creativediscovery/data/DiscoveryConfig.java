@@ -1,5 +1,7 @@
 package net.wbmjunior.creativediscovery.data;
 
+import net.wbmjunior.creativediscovery.util.ItemIds;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -37,7 +39,7 @@ public final class DiscoveryConfig {
 
     public DiscoveryConfig sanitized() {
         if (forgetOnDeath < 0) forgetOnDeath = 0;
-        if (startingItems == null) startingItems = new ArrayList<>();
+        startingItems = ItemIds.clean(startingItems, "startingItems in config.json");
         return this;
     }
 }

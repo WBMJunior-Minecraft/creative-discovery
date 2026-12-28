@@ -3,8 +3,10 @@ package net.wbmjunior.creativediscovery.data;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.storage.LevelResource;
 import net.wbmjunior.creativediscovery.CreativeDiscovery;
+import net.wbmjunior.creativediscovery.util.ItemIds;
 import net.wbmjunior.creativediscovery.util.JsonFiles;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,12 +41,14 @@ public final class UnlockStore {
     public static void open(MinecraftServer server) {
         UNLOCKS.clear();
         directory = server.getWorldPath(LevelResource.ROOT).resolve(CreativeDiscovery.MOD_ID);
-        reloadConfig();
+        Path settings = directory.resolve("config.json");
+        config = JsonFiles.read(settings, DiscoveryConfig.class, DiscoveryConfig::new).sanitized();
+        JsonFiles.write(settings, config);
         SavedFile saved = JsonFiles.read(directory.resolve("discoveries.json"), SavedFile.class, SavedFile::new);
         if (saved.players != null) {
             saved.players.forEach((key, ids) -> {
                 try {
-                    UNLOCKS.put(UUID.fromString(key), new LinkedHashSet<>(ids == null ? List.of() : ids));
+                    UNLOCKS.put(UUID.fromString(key), new LinkedHashSet<>(ItemIds.clean(ids, "discoveries.json")));
                 } catch (IllegalArgumentException e) {
                     CreativeDiscovery.LOG.warn("Skipping a bad player id in discoveries.json: {}", key);
                 }
@@ -53,12 +57,22 @@ public final class UnlockStore {
         dirty = false;
     }
 
-    /** Reads config.json again, and writes it back so new settings show up in the file with their defaults. */
-    public static void reloadConfig() {
-        if (directory == null) return;
+    /**
+     * Reads config.json again, and writes it back so new settings show up in the file with their defaults.
+     * Returns false, and changes neither the settings nor the file, when the file has a mistake in it.
+     */
+    public static boolean reloadConfig() {
+        if (directory == null) return false;
         Path file = directory.resolve("config.json");
-        config = JsonFiles.read(file, DiscoveryConfig.class, DiscoveryConfig::new).sanitized();
+        if (Files.exists(file)) {
+            DiscoveryConfig read = JsonFiles.readOrNull(file, DiscoveryConfig.class);
+            if (read == null) return false;
+            config = read.sanitized();
+        } else {
+            config = new DiscoveryConfig();
+        }
         JsonFiles.write(file, config);
+        return true;
     }
 
     public static void close() {

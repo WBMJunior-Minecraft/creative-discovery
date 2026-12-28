@@ -164,7 +164,10 @@ public final class DiscoveryCommands {
     }
 
     private static int reload(CommandContext<CommandSourceStack> ctx) {
-        UnlockStore.reloadConfig();
+        if (!UnlockStore.reloadConfig()) {
+            ctx.getSource().sendFailure(Messages.error("config.json has a mistake in it, so nothing changed. The server log says where it is."));
+            return 0;
+        }
         Discovery.syncAll(ctx.getSource().getServer());
         ctx.getSource().sendSuccess(() -> Messages.success("Reloaded config.json for this world."), true);
         return 1;
