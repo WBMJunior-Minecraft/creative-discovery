@@ -8,12 +8,17 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.BeaconMenu;
+import net.minecraft.world.inventory.CartographyTableMenu;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.EnchantmentMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
+import net.minecraft.world.inventory.ItemCombinerMenu;
+import net.minecraft.world.inventory.LoomMenu;
+import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.inventory.Slot;
-import net.minecraft.world.item.component.BundleContents;
-import net.minecraft.world.item.component.ChargedProjectiles;
-import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.inventory.StonecutterMenu;
 import net.wbmjunior.creativediscovery.data.UnlockStore;
 import net.wbmjunior.creativediscovery.network.DiscoveriesPayload;
 import net.wbmjunior.creativediscovery.network.Network;
@@ -107,80 +112,54 @@ public final class Discovery {
     }
 
     /**
-     * Called when a creative player's game asks the server to put an item in their inventory (or drop it).
-     * Returns false to refuse.
+     * Called when a creative player's game asks the server to put an item in their inventory (or drop it,
+     * with a slot below 0). Returns false to refuse.
      */
-    public static boolean allowCreativeItem(ServerPlayer player, ItemStack stack) {
-        if (!enabled() || stack.isEmpty()) return true;
+    public static boolean allowCreativeItem(ServerPlayer player, int slot, ItemStack stack) {
+        if (!enabled()) return true;
         // Count what they already hold first: moving an item around inside the creative screen
         // also arrives as this packet, and the item must not be refused just because the
         // tick scan hasn't seen it yet.
         scan(player);
-        ItemStack missing = undiscovered(key(player), stack);
-        if (missing == null) return true;
-        // Pick-block sends this same packet on 1.21.1, and picking a block or mob is a way to discover it.
-        // Anything carried inside the item still has to be known.
-        if (missing != stack || !PickBlock.looksAt(player, stack)) return false;
-        for (ItemStack inside : contents(stack)) {
-            if (undiscovered(key(player), inside, 1) != null) return false;
-        }
-        return true;
+        boolean allowed = allowed(player, stack);
+        if (allowed) HeldItems.leaving(player, slot);
+        return allowed;
     }
 
-    /** Items inside items (a bundle in a shulker box in a bundle) deeper than this are refused. */
-    private static final int MAX_DEPTH = 8;
+    private static boolean allowed(ServerPlayer player, ItemStack stack) {
+        if (stack.isEmpty()) return true;
+        if (!PickBlock.mayCopy(player, stack)) return false;
+        if (undiscovered(player, stack) == null) return true;
+        // Something they really hold stays theirs when they move it, whatever it carries.
+        if (HeldItems.holds(player, stack)) return true;
+        // Pick-block sends this same packet on 1.21.1, and picking a block or mob is a way to discover it.
+        // Anything it carries that the real one doesn't still has to be known.
+        Set<String> picked = PickBlock.lookedAt(player, stack);
+        UUID key = key(player);
+        return picked != null
+                && Contents.firstUnknown(stack, id -> picked.contains(id) || UnlockStore.has(key, id), player.registryAccess()) == null;
+    }
 
     /**
      * The first item in the stack the player hasn't discovered, or null if they know it all.
-     * Bundles, shulker boxes and other containers, and loaded crossbows, are checked inside too:
-     * a saved hotbar or a modified game can send a discovered bundle full of undiscovered items.
+     * What the item carries is checked too, however it carries it (see {@link Contents}).
      */
-    public static ItemStack undiscovered(UUID key, ItemStack stack) {
-        return undiscovered(key, stack, 0);
-    }
-
-    private static ItemStack undiscovered(UUID key, ItemStack stack, int depth) {
-        if (stack.isEmpty()) return null;
-        if (!UnlockStore.has(key, id(stack))) return stack;
-        List<ItemStack> inside = contents(stack);
-        if (inside.isEmpty()) return null;
-        if (depth >= MAX_DEPTH) return stack;
-        for (ItemStack inner : inside) {
-            ItemStack missing = undiscovered(key, inner, depth + 1);
-            if (missing != null) return missing;
-        }
-        return null;
+    public static ItemStack undiscovered(ServerPlayer player, ItemStack stack) {
+        UUID key = key(player);
+        return Contents.firstUnknown(stack, id -> UnlockStore.has(key, id), player.registryAccess());
     }
 
     /** Adds an item and everything inside it (a bundle's or shulker box's items) to a set of ids. */
     private static void addWithContents(Set<String> ids, ItemStack stack, int depth) {
         if (stack.isEmpty()) return;
         ids.add(id(stack));
-        if (depth >= MAX_DEPTH) return;
-        for (ItemStack inner : contents(stack)) addWithContents(ids, inner, depth + 1);
-    }
-
-    /** What an item carries inside it: a container's, a bundle's or a loaded crossbow's items. */
-    private static List<ItemStack> contents(ItemStack stack) {
-        List<ItemStack> out = new ArrayList<>();
-        ItemContainerContents container = stack.get(DataComponents.CONTAINER);
-        if (container != null) {
-            for (ItemStack inside : container.nonEmptyItems()) out.add(inside);
-        }
-        BundleContents bundle = stack.get(DataComponents.BUNDLE_CONTENTS);
-        if (bundle != null) {
-            for (ItemStack inside : bundle.items()) out.add(inside);
-        }
-        ChargedProjectiles charged = stack.get(DataComponents.CHARGED_PROJECTILES);
-        if (charged != null) {
-            out.addAll(charged.getItems());
-        }
-        return out;
+        if (depth >= Contents.MAX_DEPTH) return;
+        for (ItemStack inner : Contents.inside(stack)) addWithContents(ids, inner, depth + 1);
     }
 
     /** Tells the player once in a while that an item is still undiscovered, without spamming. */
     public static void refuse(ServerPlayer player, ItemStack stack) {
-        ItemStack missing = undiscovered(key(player), stack);
+        ItemStack missing = undiscovered(player, stack);
         if (missing == null) missing = stack;
         player.sendSystemMessage(Component.literal("Not discovered yet: ")
                 .withStyle(ChatFormatting.RED)
@@ -226,8 +205,8 @@ public final class Discovery {
                 addWithContents(forgotten, inventory.getItem(slot), 0);
             }
             addWithContents(forgotten, player.containerMenu.getCarried(), 0);
-            // The game hands crafting grid items back after death, so they count as carried.
-            for (Slot slot : craftingGrids(player)) addWithContents(forgotten, slot.getItem(), 0);
+            // The game hands back (or drops) what lies in a crafting grid or an anvil, so it counts as carried.
+            for (Slot slot : openSlots(player)) addWithContents(forgotten, slot.getItem(), 0);
         }
         if (config.forgetOnDeath > 0) {
             List<String> rest = new ArrayList<>(UnlockStore.view(key));
@@ -292,26 +271,47 @@ public final class Discovery {
 
     private static void removeFromInventory(ServerPlayer player, Set<String> ids) {
         if (ids.isEmpty()) return;
+        HeldItems.clear(player);
         Inventory inventory = player.getInventory();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             ItemStack stack = inventory.getItem(slot);
-            if (!stack.isEmpty() && ids.contains(id(stack))) inventory.setItem(slot, ItemStack.EMPTY);
+            ItemStack left = without(stack, ids);
+            if (left != stack) inventory.setItem(slot, left);
         }
         ItemStack carried = player.containerMenu.getCarried();
-        if (!carried.isEmpty() && ids.contains(id(carried))) player.containerMenu.setCarried(ItemStack.EMPTY);
-        for (Slot slot : craftingGrids(player)) {
-            if (slot.hasItem() && ids.contains(id(slot.getItem()))) slot.set(ItemStack.EMPTY);
+        ItemStack carriedLeft = without(carried, ids);
+        if (carriedLeft != carried) player.containerMenu.setCarried(carriedLeft);
+        for (Slot slot : openSlots(player)) {
+            ItemStack left = without(slot.getItem(), ids);
+            if (left != slot.getItem()) slot.set(left);
         }
         player.inventoryMenu.sendAllDataToRemote();
         player.containerMenu.sendAllDataToRemote();
     }
 
-    /** The 2x2 grid in the inventory, and a crafting table's grid if one is open. */
-    private static List<Slot> craftingGrids(ServerPlayer player) {
-        // Slot 0 of both menus is the crafting result; getSize() counts it and the grid after it.
+    /** What is left of a stack when these items are taken away: nothing, or a box or bundle without them. */
+    private static ItemStack without(ItemStack stack, Set<String> ids) {
+        if (stack.isEmpty()) return stack;
+        return ids.contains(id(stack)) ? ItemStack.EMPTY : Contents.without(stack, ids);
+    }
+
+    /**
+     * The 2x2 grid in the inventory, and the open screen's slots whose items the game hands back when the
+     * screen closes: a crafting table's grid, or what lies in an anvil, enchanting table and the like.
+     */
+    private static List<Slot> openSlots(ServerPlayer player) {
+        // Slot 0 of both crafting menus is the result; getSize() counts it and the grid after it.
         List<Slot> slots = new ArrayList<>(player.inventoryMenu.slots.subList(1, player.inventoryMenu.getSize()));
-        if (player.containerMenu instanceof CraftingMenu crafting) {
+        AbstractContainerMenu open = player.containerMenu;
+        if (open instanceof CraftingMenu crafting) {
             slots.addAll(crafting.slots.subList(1, crafting.getSize()));
+        } else if (open instanceof ItemCombinerMenu || open instanceof EnchantmentMenu || open instanceof GrindstoneMenu
+                || open instanceof LoomMenu || open instanceof CartographyTableMenu || open instanceof StonecutterMenu
+                || open instanceof BeaconMenu || open instanceof MerchantMenu) {
+            for (Slot slot : open.slots) {
+                // Results show what would be made; nothing can be put there.
+                if (!(slot.container instanceof Inventory) && slot.hasItem() && slot.mayPlace(slot.getItem())) slots.add(slot);
+            }
         }
         return slots;
     }

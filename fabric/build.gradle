@@ -54,10 +54,13 @@ tasks.register('runShippedServer', JavaExec) {
     workingDir = file('runs/shipped-server')
     doFirst { workingDir.mkdirs() }
 }
+// -PtestPlayer=Second is a second player beside the first, with a game folder of their own.
+def player = (findProperty('testPlayer') ?: 'Tester').toString()
+def clientFolder = player == 'Tester' ? 'shipped-client' : "shipped-client-${player}".toString()
 tasks.register('runShippedClient', net.fabricmc.loom.task.prod.ClientProductionRunTask) {
     mods.from(tasks.named('remapJar'), configurations.shippedMods)
-    programArgs.addAll('--username', 'Tester', '--quickPlayMultiplayer', "localhost:${findProperty('testPort') ?: '25565'}".toString())
-    runDir = file('runs/shipped-client')
+    programArgs.addAll('--username', player, '--quickPlayMultiplayer', "localhost:${findProperty('testPort') ?: '25565'}".toString())
+    runDir = file("runs/$clientFolder")
     // The script brings its own display.
     useXVFB = false
     outputs.upToDateWhen { false }

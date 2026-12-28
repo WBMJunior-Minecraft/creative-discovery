@@ -107,8 +107,13 @@ final class SelfTest {
         UnlockStore.save();
         if (!keptCopy(dir, "discoveries.json")) failures.add("a broken discoveries.json was overwritten, losing every discovery in it");
         Files.writeString(dir.resolve("config.json"), "{\"enabled\": true, broken");
+        UnlockStore.config().creativeTakesDamage = false; // the setting the world runs with, unlike the default
         UnlockStore.reloadConfig();
-        if (!keptCopy(dir, "config.json")) failures.add("a broken config.json was overwritten with the defaults");
+        if (UnlockStore.config().creativeTakesDamage) failures.add("/discovery reload with a typo in config.json switched every setting to its default");
+        if (!Files.readString(dir.resolve("config.json")).contains("broken")) failures.add("/discovery reload overwrote a config.json with a typo");
+        Files.writeString(dir.resolve("config.json"), "{}");
+        UnlockStore.reloadConfig();
+        handEditedIds(server, dir, failures);
         try (var files = Files.list(dir)) {
             for (Path file : files.toList()) {
                 if (file.getFileName().toString().contains(".broken")) Files.delete(file);
@@ -116,6 +121,23 @@ final class SelfTest {
         }
         UnlockStore.reloadConfig();
         UnlockStore.save();
+    }
+
+    /** Ids typed by hand: a comma after the last one reads as an empty entry, and people leave out "minecraft:". */
+    private static void handEditedIds(MinecraftServer server, Path dir, List<String> failures) throws IOException {
+        UUID tester = new UUID(1L, 3L);
+        Files.writeString(dir.resolve("config.json"), "{\"startingItems\": [\"minecraft:dirt\", \"Stone\", \"not an id\", ]}");
+        UnlockStore.reloadConfig();
+        UnlockStore.reset(tester);
+        List<String> known = new ArrayList<>(UnlockStore.view(tester));
+        if (!known.equals(List.of("minecraft:dirt", "minecraft:stone"))) failures.add("hand-edited startingItems were read as " + known);
+        UnlockStore.close();
+        Files.writeString(dir.resolve("discoveries.json"), "{\"players\": {\"" + tester + "\": [\"minecraft:dirt\", \"removedmod:widget\", ]}}");
+        UnlockStore.open(server);
+        known = new ArrayList<>(UnlockStore.view(tester));
+        if (!known.equals(List.of("minecraft:dirt", "removedmod:widget"))) failures.add("a hand-edited discoveries.json was read as " + known);
+        UnlockStore.reset(tester);
+        Files.writeString(dir.resolve("config.json"), "{}");
     }
 
     private static boolean keptCopy(Path dir, String name) throws IOException {
